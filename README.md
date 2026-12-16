@@ -50,7 +50,7 @@ This plugin handles game presence through two paths:
 - Discord for Mac (also tested with Sunbird / Discord Phoenix)
 - Basically everything NotProton requires
 
-Source installs only (the pre-built release zip needs no compilers):
+Source installs only (the pre-built app needs no compilers):
 
 - Xcode Command Line Tools — `xcode-select --install` (builds the plugin and config app)
 - `mingw-w64` — `brew install mingw-w64` (builds the Windows helper)
@@ -58,6 +58,10 @@ Source installs only (the pre-built release zip needs no compilers):
 Runtime overhead is negligible: in testing, the helper used ~5.6 MB of resident memory (RSS) and ~0.1% CPU while a fallback card was active, and it exits with the game.
 
 ## Installation
+
+### Pre-built
+
+> **Install with the app (recommended for non-technical users):** Download [NotProtonRPCConfig.app.zip](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest/download/NotProtonRPCConfig.app.zip), drag the app to `~/Applications`, open it, and click **Install Plugin**. It pulls the plugin binaries and config files from the latest release, so this needs internet. If macOS blocks it, clear the quarantine flag or right-click the app → **Open**.
 
 ### From source
 
@@ -88,47 +92,9 @@ Flags:
 | `./install.sh --legacy` | CLI-only install: do not build, copy, or open the config app. |
 | `./install.sh --no-prompt` | Non-interactive: installs plugin files and builds the app in source installs, but never copies/opens it and never clears quarantine. |
 
-### Pre-built
-
-> **Install with the app (recommended for non-technical users):** Download [NotProtonRPCConfig.app.zip](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest/download/NotProtonRPCConfig.app.zip), drag the app to `~/Applications`, open it (clear the quarantine flag if macOS complains), and click **Install Plugin**. It downloads the plugin for you, so this needs internet. The full zip below includes the plugin files for offline or manual installs.
-
-- Download `notproton-discord-rpc-plugin.zip` from [Releases](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest) and extract it.
-- One archive covers both Rosetta 2 and FEX setups; you don't need to pick a variant.
-- If the archive was downloaded with a browser, macOS quarantines the extracted files. From the extracted folder, clear the flag.
-
-```bash
-xattr -dr com.apple.quarantine ./NotProtonRPCConfig.app
-xattr -dr com.apple.quarantine ./discord-rpc
-```
-
-On macOS 15+, you can also right-click the app → **Open**, or use **System Settings → Privacy & Security → Open Anyway**. You can skip all of this and let `install.sh` offer to clear the flag for you.
-
-- Run `./install.sh` from the extracted folder. It detects the release layout, installs the pre-built binaries (no compilers needed), and offers to copy/open the config app.
-
-The extracted archive contains:
-
-```text
-notproton-discord-rpc-plugin/
-  ├── install.sh
-  ├── NotProtonRPCConfig.app
-  ├── README.md
-  ├── CONFIGURING.md
-  ├── LICENSE
-  ├── assets/
-  ├── discord-rpc.conf
-  └── discord-rpc/
-      ├── config.conf
-      ├── discord_bridge.dylib
-      └── notproton-discord.exe
-```
-
-To install manually, copy `discord-rpc.conf` to `~/Library/Application Support/notproton/plugins/` and the `discord-rpc/` folder next to it, then move `NotProtonRPCConfig.app` wherever you like (for example `~/Applications`). Downloaded files stay quarantined until you clear the flag as shown above.
-
-> **No terminal?** Drag `NotProtonRPCConfig.app` into `~/Applications`, open it, and click **Install Plugin** (clear the quarantine flag first if macOS blocks it).
-
 ### Updating
 
-Run `./install.sh` again, or hit **Update Plugin** in the config app. It checks the latest release, verifies the published checksums, and skips the download entirely if your installed binaries already match. When there is a new build, your `config.conf` is ported into the latest template instead of being overwritten, and quarantine is cleared on the installed copies.
+Hit **Update Plugin** in the config app (source installs can also run `./install.sh` again). It checks the latest release, verifies the published checksums, and skips the download entirely if your installed binaries already match. When there is a new build, your `config.conf` is ported into the latest template instead of being overwritten, and quarantine is cleared on the installed copies.
 
 Changes apply on the next game launch.
 
