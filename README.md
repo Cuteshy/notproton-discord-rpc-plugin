@@ -1,6 +1,6 @@
 # notproton-discord-rpc-plugin
 
-A lightweight plugin for NotProton (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client, includes a beautiful fallback mode for games without native RPC. Sunbird/Discord Phoenix are tested too, and other clients work if they expose a Discord IPC socket(e.g Vesktop). It runs without a separate helper session, the same download works on Rosetta 2 and FEX (ARM64) CrossOver, and there's a small GUI that writes the config for you — or skip it with ./install.sh --legacy. The plugin itself is about 330 KB(if you choose not to install the GUI app). 
+A lightweight plugin for NotProton (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client, includes a beautiful fallback mode for games without native RPC. Sunbird/Discord Phoenix are tested too, and other clients work if they expose a Discord IPC socket(e.g Vesktop). It runs without a separate helper session, the same download works on Rosetta 2 and FEX (ARM64) CrossOver, and there's a small GUI that writes the config for you — or skip it with `./install.sh --legacy`. The plugin itself is about 330 KB(if you choose not to install the GUI app). 
 
 <img src="assets/preview.png" alt="Discord Rich Presence Preview" width="300" />
 
