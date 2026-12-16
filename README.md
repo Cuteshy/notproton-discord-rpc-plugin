@@ -1,6 +1,6 @@
 # notproton-discord-rpc-plugin
 
-A plugin for [NotProton](https://github.com/NotProtonNot/NotProton) (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client as well as a beautiful fallback mode. Runs without a separate helper session; everything is handled automatically.
+A plugin for [NotProton](https://github.com/NotProtonNot/NotProton) (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client, plus a fallback mode for games without native RPC. Runs without a separate helper session, the same download works on Rosetta 2 and FEX (ARM64) CrossOver, and there's a small GUI that handles the config file for you (or text-based config if you love simplicity).
 
 <img src="assets/preview.png" alt="Discord Rich Presence Preview" width="300" />
 
@@ -46,7 +46,7 @@ This plugin handles game presence through two paths:
 - macOS 14.0+
 - NotProton v1.3.0+
 - CrossOver 26.3+ or CrossOver Preview (tested with `20261111` FEX - ARM64)
-- Rosetta 2 or FEX (ARM64)
+- Rosetta 2 or FEX (ARM64) — the release is universal, so it's the same download either way
 - Discord for Mac (also tested with Sunbird / Discord Phoenix)
 - Basically everything NotProton requires
 
@@ -88,6 +88,7 @@ Flags:
 ### Pre-built release zip
 
 - Download `notproton-discord-rpc-plugin.zip` from Releases and extract it.
+- One archive covers both Rosetta 2 and FEX setups; you don't need to pick a variant.
 - If the archive was downloaded with a browser, macOS quarantines the extracted files. From the extracted folder, clear the flag — no `sudo` needed, and it is equivalent to right-click → Open:
 
 ```bash
@@ -119,14 +120,16 @@ To install manually, copy `discord-rpc.conf` to `~/Library/Application Support/n
 
 <img src="assets/configui.png" alt="Config app showing the General tab and live Discord preview" width="640" />
 
-- Open the config app (`open ~/Applications/NotProtonRPCConfig.app`, or the path the installer printed if you declined the copy). The **General** tab covers anything most people need (presence mode, cover art style, subtitle, badge/artwork overrides) with a live Discord preview. **Advanced** has tooltips, fallback delay, timer toggle, custom client ID, and socket directory.
+You don't have to touch this at all. Installs come with sensible defaults, so you can launch a game right after installing. When you do want to change something — artwork style, subtitle, badge, timer — open the config app and change it there; it writes `config.conf` for you.
+
+- Open the config app (`open ~/Applications/NotProtonRPCConfig.app`, or the path the installer printed if you declined the copy). **General** covers the stuff most people touch (presence mode, cover art style, subtitle, badge/artwork overrides) with a live Discord preview. **Advanced** has tooltips, fallback delay, the timer toggle, custom client ID, and socket directory.
 - In NotProton, verify that `Discord Rich Presence` appears under **Plugins**.
 - In Steam, open game **Properties** $\rightarrow$ **Compatibility** / **General**.
 - Under **Developer**, enable **Discord Rich Presence** (leaving **Presence mode** / **Cover art style** on **Default** uses the app's global settings; picking another option overrides it per game).
 
 <img src="assets/steamui.png" alt="Steam Developer Options" width="420" />
 
-The app writes `~/Library/Application Support/notproton/plugins/discord-rpc/config.conf`, and updates port your existing settings into the latest format. For raw keys, per-game overrides, and Launch Options, see the **[Configuration Guide](CONFIGURING.md)**.
+Updates port your existing settings into the latest format. For raw keys, per-game overrides, and Launch Options, see the **[Configuration Guide](CONFIGURING.md)**.
 
 ## Uninstallation
 
