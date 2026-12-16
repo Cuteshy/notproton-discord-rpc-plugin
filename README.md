@@ -122,7 +122,7 @@ To install manually, copy `discord-rpc.conf` to `~/Library/Application Support/n
 
 <img src="assets/configui.png" alt="Config app showing the General tab and live Discord preview" width="640" />
 
-You don't have to touch this at all. Installs come with sensible defaults, so you can launch a game right after installing. When you do want to change something — artwork style, subtitle, badge, timer — open the config app and change it there; it writes `config.conf` for you.
+You don't have to touch this at all. Installs come with sensible defaults, so you can launch a game right after installing. When you do want to change something like defaults artwork style, subtitle, badge, timer — open the config app and change it there; it writes `config.conf` for you. Note that if your purpose if for game by game basis, using steam launch overrides is recommended
 
 - Open the config app (`open ~/Applications/NotProtonRPCConfig.app`, or the path the installer printed if you declined the copy). **General** covers the stuff most people touch (presence mode, cover art style, subtitle, badge/artwork overrides) with a live Discord preview. **Advanced** has tooltips, fallback delay, the timer toggle, custom client ID, and socket directory.
 - In NotProton, verify that `Discord Rich Presence` appears under **Plugins**.
