@@ -55,7 +55,7 @@ Source installs only (the pre-built release zip needs no compilers):
 - Xcode Command Line Tools — `xcode-select --install` (builds the plugin and config app)
 - `mingw-w64` — `brew install mingw-w64` (builds the Windows helper)
 
-Runtime overhead is negligible: in testing, the helper used ~5.6 MB of RAM and ~0.1% CPU while a fallback card was active, and it exits with the game.
+Runtime overhead is negligible: in testing, the helper used ~5.6 MB of resident memory (RSS) and ~0.1% CPU while a fallback card was active, and it exits with the game.
 
 ## Installation
 
