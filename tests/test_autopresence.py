@@ -263,6 +263,12 @@ def test_config_conf(config_text, extra_env=None, expected_state="__UNSET__", ex
                 assert "small_image" not in activity.get("assets", {}), f"Expected small_image omitted, got {activity.get('assets')}"
             elif expected_small_image != "__UNSET__":
                 assert activity.get("assets", {}).get("small_image") == expected_small_image, f"Expected small_image '{expected_small_image}', got {activity.get('assets')}"
+            if extra_env and extra_env.get("DISCORD_RPC_SHOW_TIMER") in ("0", "false"):
+                assert "timestamps" not in activity, f"Expected timestamps omitted, got {activity.get('timestamps')}"
+            if extra_env and extra_env.get("DISCORD_RPC_SMALL_TEXT"):
+                assert activity.get("assets", {}).get("small_text") == extra_env["DISCORD_RPC_SMALL_TEXT"]
+            if extra_env and extra_env.get("DISCORD_RPC_LARGE_TEXT"):
+                assert activity.get("assets", {}).get("large_text") == extra_env["DISCORD_RPC_LARGE_TEXT"]
             print(f"  ok    config.conf verified (expected_state={expected_state}, art={expected_art_substr}, small_image={expected_small_image})")
         finally:
             proc.terminate()
@@ -407,6 +413,8 @@ def main():
     test_config_conf('large_image_override = https://example.com/cover.png\nmode = fallback\n', expected_art_substr="https://example.com/cover.png")
     test_config_conf('large_image_override = https://example.com/cover.png\nmode = fallback\n', extra_env={"DISCORD_RPC_LARGE_IMAGE_OVERRIDE": "custom_large_key"}, expected_art_substr="custom_large_key")
     test_config_conf('large_image_override = https://example.com/cover.png\nmode = fallback\n', extra_env={"DISCORD_RPC_LARGE_IMAGE_OVERRIDE": ""}, expected_art_substr="library_600x900.jpg")
+    # Test power-user options: small_text, large_text, show_timer=false
+    test_config_conf('small_image = badge\nmode = fallback\nshow_timer = false\n', extra_env={"DISCORD_RPC_SMALL_TEXT": "NotProton", "DISCORD_RPC_LARGE_TEXT": "Custom Tooltip", "DISCORD_RPC_SHOW_TIMER": "false"}, expected_small_image="badge")
     # Test config.conf defaults, empty subtitle omission, and env override
     test_config_conf('subtitle = "Gaming on Mac"\nartwork = header\nmode = fallback\n', expected_state="Gaming on Mac", expected_art_substr="header.jpg")
     test_config_conf('subtitle =\nmode = fallback\n', expected_state=None)

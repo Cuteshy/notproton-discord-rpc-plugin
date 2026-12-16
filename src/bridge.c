@@ -768,6 +768,12 @@ struct bridge_config {
     char small_image[512];
     bool has_large_image_override;
     char large_image_override[512];
+    bool has_small_text;
+    char small_text[256];
+    bool has_large_text;
+    char large_text[256];
+    bool has_show_timer;
+    bool show_timer;
 };
 
 static char *trim_whitespace(char *s)
@@ -863,6 +869,17 @@ static void load_bridge_config(const char *plugin_dir, struct bridge_config *cfg
             cfg->has_large_image_override = true;
             strncpy(cfg->large_image_override, val, sizeof(cfg->large_image_override) - 1);
             cfg->large_image_override[sizeof(cfg->large_image_override) - 1] = '\0';
+        } else if (strcmp(key, "small_text") == 0) {
+            cfg->has_small_text = true;
+            strncpy(cfg->small_text, val, sizeof(cfg->small_text) - 1);
+            cfg->small_text[sizeof(cfg->small_text) - 1] = '\0';
+        } else if (strcmp(key, "large_text") == 0) {
+            cfg->has_large_text = true;
+            strncpy(cfg->large_text, val, sizeof(cfg->large_text) - 1);
+            cfg->large_text[sizeof(cfg->large_text) - 1] = '\0';
+        } else if (strcmp(key, "show_timer") == 0 && *val) {
+            cfg->has_show_timer = true;
+            cfg->show_timer = (strcmp(val, "0") != 0 && strcmp(val, "false") != 0);
         }
     }
     fclose(f);
@@ -989,6 +1006,30 @@ static void *auto_presence_thread(void *arg)
         json_escape(info->cfg.large_image_override, safe_large_image_override, sizeof(safe_large_image_override));
     }
 
+    char safe_small_text[512] = {0};
+    const char *env_small_text = getenv("DISCORD_RPC_SMALL_TEXT");
+    if (env_small_text) {
+        if (*env_small_text) json_escape(env_small_text, safe_small_text, sizeof(safe_small_text));
+    } else if (info->cfg.has_small_text && info->cfg.small_text[0]) {
+        json_escape(info->cfg.small_text, safe_small_text, sizeof(safe_small_text));
+    }
+
+    char safe_large_text[512] = {0};
+    const char *env_large_text = getenv("DISCORD_RPC_LARGE_TEXT");
+    if (env_large_text) {
+        if (*env_large_text) json_escape(env_large_text, safe_large_text, sizeof(safe_large_text));
+    } else if (info->cfg.has_large_text) {
+        if (info->cfg.large_text[0]) json_escape(info->cfg.large_text, safe_large_text, sizeof(safe_large_text));
+    } else {
+        snprintf(safe_large_text, sizeof(safe_large_text), "Steam via CrossOver");
+    }
+
+    bool show_timer = info->cfg.has_show_timer ? info->cfg.show_timer : true;
+    const char *env_timer = getenv("DISCORD_RPC_SHOW_TIMER");
+    if (env_timer && *env_timer) {
+        show_timer = (strcmp(env_timer, "0") != 0 && strcmp(env_timer, "false") != 0);
+    }
+
     time_t last_broadcast = 0;
     bool use_details_fallback = false;
 
@@ -1055,30 +1096,73 @@ static void *auto_presence_thread(void *arg)
                 }
             }
 
-            char state_field[300];
+            char state_part[300];
             if (safe_state[0]) {
-                snprintf(state_field, sizeof(state_field), "\"state\":\"%s\",", safe_state);
+                snprintf(state_part, sizeof(state_part), ",\"state\":\"%s\"", safe_state);
             } else {
-                state_field[0] = '\0';
+                state_part[0] = '\0';
             }
 
             const char *large_img = safe_large_image_override[0] ? safe_large_image_override : image_url;
 
-            char assets_field[1600];
-            if (large_img[0] && safe_small_image[0]) {
-                snprintf(assets_field, sizeof(assets_field),
-                         ",\"assets\":{\"large_image\":\"%s\",\"large_text\":\"%s\",\"small_image\":\"%s\"}",
-                         large_img, safe_title, safe_small_image);
-            } else if (large_img[0]) {
-                snprintf(assets_field, sizeof(assets_field),
-                         ",\"assets\":{\"large_image\":\"%s\",\"large_text\":\"%s\"}",
-                         large_img, safe_title);
+            char small_asset_part[600];
+            if (safe_small_image[0] && safe_small_text[0]) {
+                snprintf(small_asset_part, sizeof(small_asset_part),
+                         "\"small_image\":\"%s\",\"small_text\":\"%s\"",
+                         safe_small_image, safe_small_text);
             } else if (safe_small_image[0]) {
-                snprintf(assets_field, sizeof(assets_field),
-                         ",\"assets\":{\"small_image\":\"%s\"}",
+                snprintf(small_asset_part, sizeof(small_asset_part),
+                         "\"small_image\":\"%s\"",
                          safe_small_image);
             } else {
+                small_asset_part[0] = '\0';
+            }
+
+            char large_asset_part[1400];
+            if (large_img[0] && safe_large_text[0]) {
+                snprintf(large_asset_part, sizeof(large_asset_part),
+                         "\"large_image\":\"%s\",\"large_text\":\"%s\"",
+                         large_img, safe_large_text);
+            } else if (large_img[0]) {
+                snprintf(large_asset_part, sizeof(large_asset_part),
+                         "\"large_image\":\"%s\"",
+                         large_img);
+            } else {
+                large_asset_part[0] = '\0';
+            }
+
+            char assets_field[2048];
+            if (large_asset_part[0] && small_asset_part[0]) {
+                snprintf(assets_field, sizeof(assets_field),
+                         ",\"assets\":{%s,%s}",
+                         large_asset_part, small_asset_part);
+            } else if (large_asset_part[0]) {
+                snprintf(assets_field, sizeof(assets_field),
+                         ",\"assets\":{%s}",
+                         large_asset_part);
+            } else if (small_asset_part[0]) {
+                snprintf(assets_field, sizeof(assets_field),
+                         ",\"assets\":{%s}",
+                         small_asset_part);
+            } else {
                 assets_field[0] = '\0';
+            }
+
+            char timestamps_field[96];
+            if (show_timer) {
+                snprintf(timestamps_field, sizeof(timestamps_field),
+                         "\"timestamps\":{\"start\":%lld}",
+                         (long long)info->start_time);
+            } else {
+                timestamps_field[0] = '\0';
+            }
+
+            // body_tail starts with ',' when non-empty
+            char body_tail[2304] = {0};
+            if (timestamps_field[0]) {
+                snprintf(body_tail, sizeof(body_tail), ",%s%s", timestamps_field, assets_field);
+            } else if (assets_field[0]) {
+                snprintf(body_tail, sizeof(body_tail), "%s", assets_field);
             }
 
             const char *nonce_id = info->appid[0] ? info->appid : "game";
@@ -1088,24 +1172,22 @@ static void *auto_presence_thread(void *arg)
                          "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%ld,\"activity\":{"
                          "\"name\":\"%s\","
                          "\"type\":0,"
-                         "\"status_display_type\":2,"
+                         "\"status_display_type\":2"
                          "%s"
-                         "\"timestamps\":{\"start\":%lld}"
                          "%s"
                          "}},\"nonce\":\"notproton-%s-%ld\"}",
-                         (long)getpid(), safe_title, state_field,
-                         (long long)info->start_time, assets_field, nonce_id, (long)current_time);
+                         (long)getpid(), safe_title, state_part,
+                         body_tail, nonce_id, (long)current_time);
             } else {
                 snprintf(json, sizeof(json),
                          "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%ld,\"activity\":{"
                          "\"type\":0,"
-                         "\"details\":\"Playing %s\","
+                         "\"details\":\"Playing %s\""
                          "%s"
-                         "\"timestamps\":{\"start\":%lld}"
                          "%s"
                          "}},\"nonce\":\"notproton-%s-%ld\"}",
-                         (long)getpid(), safe_title, state_field,
-                         (long long)info->start_time, assets_field, nonce_id, (long)current_time);
+                         (long)getpid(), safe_title, state_part,
+                         body_tail, nonce_id, (long)current_time);
             }
 
             if (write_ipc_frame(discord_fd, 1, json) == 0) {
@@ -1118,13 +1200,12 @@ static void *auto_presence_thread(void *arg)
                         snprintf(json, sizeof(json),
                                  "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%ld,\"activity\":{"
                                  "\"type\":0,"
-                                 "\"details\":\"Playing %s\","
+                                 "\"details\":\"Playing %s\""
                                  "%s"
-                                 "\"timestamps\":{\"start\":%lld}"
                                  "%s"
                                  "}},\"nonce\":\"notproton-%s-%ld\"}",
-                                 (long)getpid(), safe_title, state_field,
-                                 (long long)info->start_time, assets_field, nonce_id, (long)current_time);
+                                 (long)getpid(), safe_title, state_part,
+                                 body_tail, nonce_id, (long)current_time);
                         if (write_ipc_frame(discord_fd, 1, json) == 0 &&
                             read_ipc_frame(discord_fd, &op, resp, sizeof(resp)) == 0 &&
                             op != 2 && !is_ipc_error(resp)) {
@@ -1331,7 +1412,7 @@ __attribute__((constructor))
 static void discord_bridge_init(void)
 {
     const char *env_disable = getenv_alias("DISCORD_RPC_DISABLE", "NOTPROTON_DISCORD_DISABLE");
-    if (env_disable && strcmp(env_disable, "0") != 0) return;
+    if (env_disable && strcmp(env_disable, "0") != 0 && strcmp(env_disable, "false") != 0) return;
 
     // Prevent double-init or recursing into child processes
     if (getenv("NOTPROTON_DISCORD_ACTIVE")) return;
