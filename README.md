@@ -75,6 +75,7 @@ The installer:
 
 > [!NOTE]
 > If you decline the `~/Applications` copy, the app only exists inside the clone — deleting the clone deletes the app. The installer warns about this before cleanup.
+> Also, app install is completely optional. Append `--legacy` flag to ./install.sh if you are a minimalist or are okay with the default config.
 
 Flags:
 
