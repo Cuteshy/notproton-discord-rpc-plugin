@@ -1,6 +1,6 @@
 # notproton-discord-rpc-plugin
 
-A lightweight plugin for NotProton (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client, includes a beautiful fallback mode for games without native RPC. Sunbird/Discord Phoenix are tested too, and other clients work if they expose a Discord IPC socket(e.g Vesktop). It runs without a separate helper session, the same download works on Rosetta 2 and FEX (ARM64) CrossOver, and there's a small GUI that writes the config for you — or skip it with `./install.sh --legacy`. The plugin itself is about 330 KB(if you choose not to install the GUI app). 
+Bridges Discord game presence from Wine to the macOS Discord client on NotProton v1.3+, with fallback presence for games that don't support native RPC. One build covers Rosetta 2 and FEX/ARM64, no separate helper session, and any client exposing a Discord IPC socket works (tested: Sunbird, Discord Phoenix). A small GUI writes the config but is optional(simple key text-based editing is supported); the plugin alone is about 330 KB.
 
 <img src="assets/preview.png" alt="Discord Rich Presence Preview" width="300" />
 
@@ -61,11 +61,11 @@ Runtime overhead is negligible: in testing, the helper used ~5.6 MB of resident 
 
 ### Pre-built
 
-> **Install with the app (recommended for non-technical users):** Download [NotProtonRPCConfig.app.zip](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest/download/NotProtonRPCConfig.app.zip), drag the app to `~/Applications`, open it, and click **Install Plugin**. It pulls the plugin binaries and config files from the latest release, so this needs internet. If macOS blocks it, clear the quarantine flag or right-click the app → **Open**.
+ **Install with the app (recommended for non-technical users):** Download [NotProtonRPCConfig.app.zip](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest/download/NotProtonRPCConfig.app.zip), drag the app to `~/Applications`, open it, and click **Install Plugin**. It pulls the plugin binaries and config files from the latest release, so this needs internet. If macOS blocks see  [Troubleshooting](#troubleshooting).
 
 ### From source
 
-Builds the plugin and the config app locally. Locally built files are never quarantined by macOS, so there are no Gatekeeper prompts.
+Builds the plugin and the config app locally. Locally built files are never quarantined by macOS, so there are no Gatekeeper prompts. Thus, security conscious users may prefer this.
 
 ```bash
 cd ~ && git clone https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin.git && cd notproton-discord-rpc-plugin && ./install.sh
@@ -94,7 +94,7 @@ Flags:
 
 ### Updating
 
-Hit **Update Plugin** in the config app (source installs can also run `./install.sh` again). It checks the latest release, verifies the published checksums, and skips the download entirely if your installed binaries already match. When there is a new build, your `config.conf` is ported into the latest template instead of being overwritten, and quarantine is cleared on the installed copies.
+Click **Update Plugin** in the config app (source installs can also run `./install.sh` again). It checks the latest release, verifies the published checksums, and skips the download entirely if your installed binaries already match. When there is a new build, your `config.conf` is ported into the latest template instead of being overwritten(comments are overwritten tho), and quarantine is cleared on the installed copies.
 
 Changes apply on the next game launch.
 
@@ -102,7 +102,7 @@ Changes apply on the next game launch.
 
 <img src="assets/configui.png" alt="Config app showing the General tab and live Discord preview" width="640" />
 
-You don't have to touch this at all. Installs come with sensible defaults, so you can launch a game right after installing. When you do want to change something like defaults artwork style, subtitle, badge, timer — open the config app and change it there; it writes `config.conf` for you. Note that if your purpose is for a game by game basis, using steam launch overrides is recommended.
+You need not touch this at all. Installs come with sensible defaults, so you can launch a game right after installing. When you do want to change something like default artwork style, subtitle, badge, timer simply open the config app and change it there; it writes `config.conf` for you. Note that if your purpose is for a game by game basis, using steam launch overrides is recommended. 
 
 - Open the config app (`open ~/Applications/NotProtonRPCConfig.app`, or the path the installer printed if you declined the copy). **General** covers the stuff most people touch (presence mode, cover art style, subtitle, badge/artwork overrides) with a live Discord preview. **Advanced** has tooltips, fallback delay, the timer toggle, custom client ID, and socket directory.
 - In NotProton, verify that `Discord Rich Presence` appears under **Plugins**.
@@ -134,7 +134,7 @@ rm -rf ~/Applications/NotProtonRPCConfig.app
 xattr -dr com.apple.quarantine "/path/to/NotProtonRPCConfig.app"
 ```
 
-Or right-click the app → **Open**, or use **System Settings → Privacy & Security → Open Anyway** (macOS 15+). Locally built apps have no quarantine flag and never hit this.
+Alternatively, use **System Settings → Privacy & Security → Open Anyway**. Locally built apps have no quarantine flag and never require this. 
 
 **"I deleted the clone and the config app disappeared."** The app only lives in `~/Applications` if you accepted the copy prompt. Re-clone and run `./install.sh`, and accept the copy this time (or copy the app out before deleting the folder).
 
