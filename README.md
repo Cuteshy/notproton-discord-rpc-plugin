@@ -1,6 +1,6 @@
 # notproton-discord-rpc-plugin
 
-A plugin for [NotProton](https://github.com/NotProtonNot/NotProton) (v1.2+) that bridges Discord game presence from Wine to the macOS Discord desktop client as well as a beautiful fallback mode. Uses no separate helper sessions/binaries, everything is handled automatically.
+A plugin for [NotProton](https://github.com/NotProtonNot/NotProton) (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client as well as a beautiful fallback mode. Uses no separate helper sessions/binaries, everything is handled automatically.
 
 <img src="assets/preview.png" alt="Discord Rich Presence Preview" width="300" />
 
@@ -44,16 +44,16 @@ This plugin handles game presence through two paths:
 ## Requirements
 
 - macOS 14.0+
-- NotProton v1.2.0+ (`v1.3.0+` for FEX support)
+- NotProton v1.3.0+
 - CrossOver 26.3+ or CrossOver Preview (tested with `20261111` FEX - ARM64)
-- Rosetta 2 or FEX - ARM64 (works natively on NotProton `v1.3.0+`)
+- Rosetta 2 or FEX (ARM64)
 - Discord for Mac (also tested with Sunbird / Discord Phoenix)
 - Basically everything NotProton requires
 - `clang` and `mingw-w64` (only required when building from source)
 
 ## Installation
 
-### From Source (Quick Install)
+### From Source (Quick Install or Update)
 
 Clone to your home directory and run the installer:
 
@@ -91,31 +91,7 @@ xattr -dr com.apple.quarantine ~/Library/Application\ Support/notproton/plugins/
 
 <img src="assets/steamui.png" alt="Steam Developer Options" width="420" />
 
-Global defaults live in `~/Library/Application Support/notproton/plugins/discord-rpc/config.conf` (`key = value`, applied on next game launch, preserved on updates). Steam UI options and **Launch Options** override `config.conf` per game:
-
-| `config.conf` Key | Launch Option Override | Default | Description |
-|---|---|---|---|
-| `mode` | `DISCORD_RPC_MODE=...` | `auto` | `auto` (w8, resort2fallback, `fallback` (Steam presence only), or `native_only` (SDK pipes only). |
-| `artwork` | `DISCORD_RPC_ARTWORK=...` | `cover` | `cover` (600x900), `header`, `hero`, `logo`, or `icon`. |
-| `subtitle` | `DISCORD_RPC_SUBTITLE="..."` | `Steam via NotProton` | Subtitle under game name (leave empty to hide). |
-| `socket_dir` | `DISCORD_RPC_SOCKET_DIR` | Auto-detected | Custom directory for `discord-ipc-0`. |
-| `client_id` | `DISCORD_RPC_CLIENT_ID` | `1508914471433928824` | Custom Discord Application ID for fallback presence. |
-| `small_image` | `DISCORD_RPC_SMALL_IMAGE` | Empty (disabled) | Optional small badge image (URL or Discord asset key). |
-| `large_image_override` | `DISCORD_RPC_LARGE_IMAGE_OVERRIDE` | Empty (auto Steam art) | Override large artwork with a custom URL or Discord asset key. |
-| — | `DISCORD_RPC_DISABLE=1` | `0` | Disable the plugin for a single game launch. |
-| — | `DISCORD_RPC_GAME_NAME="..."` | Auto-detected | Override game title (mods/shortcuts). |
-| — | `DISCORD_RPC_STEAM_APPID=N` | Auto-detected | Override Steam AppID for title/art lookup. |
-
-Launch option examples (`Properties` $\rightarrow$ `General` $\rightarrow$ `Launch Options`):
-```bash
-DISCORD_RPC_MODE=fallback DISCORD_RPC_SUBTITLE="Singleplayer" %command%
-DISCORD_RPC_GAME_NAME="Skyrim Together" DISCORD_RPC_STEAM_APPID=489830 %command%
-DISCORD_RPC_DISABLE=1 %command%
-```
-
-> [!TIP]
-> **Custom `socket_dir` (only needed for sandboxed/custom Discord clients or `arRPC`):**  
-> With your Discord client running, run `lsof -U | grep discord-ipc` to locate `discord-ipc-0` (e.g. `/Users/you/Library/Containers/com.example.DiscordClient/Data/tmp/discord-ipc-0`), then set `socket_dir = /Users/you/Library/Containers/.../Data/tmp` in `config.conf` (or `DISCORD_RPC_SOCKET_DIR="..." %command%`).
+For global `config.conf` keys, custom badges/artwork, and per-game Launch Options, see the **[Configuration Guide](CONFIGURING.md)**.
 
 ## Uninstallation
 
