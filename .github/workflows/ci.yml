@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install dependencies
         run: |
@@ -35,7 +37,14 @@ jobs:
 
       - name: Build all components
         run: |
-          make clean && make all
+          make clean && make all && make config-ui
+
+      - name: Verify config app is universal
+        run: |
+          archs="$(lipo -archs build/NotProtonRPCConfig.app/Contents/MacOS/NotProtonRPCConfig)"
+          echo "config app archs: $archs"
+          case "$archs" in *arm64*) ;; *) echo "missing arm64 slice"; exit 1;; esac
+          case "$archs" in *x86_64*) ;; *) echo "missing x86_64 slice"; exit 1;; esac
 
       - name: Run test suite
         run: |
@@ -46,20 +55,28 @@ jobs:
         run: |
           mkdir -p release-pkg/discord-rpc
           cp plugin/discord-rpc.conf release-pkg/
+          cp -R build/NotProtonRPCConfig.app release-pkg/
           cp build/discord_bridge.dylib release-pkg/discord-rpc/
           cp build/notproton-discord.exe release-pkg/discord-rpc/
           cp plugin/config.conf release-pkg/discord-rpc/
           cp install.sh README.md release-pkg/
           (cd release-pkg && zip -r ../notproton-discord-rpc-plugin.zip .)
-          
+
           # Generate SHA-256 checksums for individual binaries and the release archive
-          shasum -a 256 build/discord_bridge.dylib build/notproton-discord.exe notproton-discord-rpc-plugin.zip > SHA256SUMS.txt
-          
+          shasum -a 256 \
+            build/discord_bridge.dylib \
+            build/notproton-discord.exe \
+            build/NotProtonRPCConfig.app/Contents/MacOS/NotProtonRPCConfig \
+            notproton-discord-rpc-plugin.zip > SHA256SUMS.txt
+
           # Generate release notes body
           cat <<EOF > release_notes.md
           ## Release ${{ github.ref_name }}
 
           Pre-built universal binaries compiled directly on clean GitHub Actions runner (\`macos-14\`).
+
+          The config app is ad-hoc signed only; macOS may ask for confirmation on first launch.
+          \`install.sh\` offers to clear the quarantine flag (no sudo needed).
 
           ### SHA-256 Checksums
           \`\`\`text
