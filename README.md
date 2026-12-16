@@ -87,7 +87,7 @@ Flags:
 
 ### Pre-built release zip
 
-- Download `notproton-discord-rpc-plugin.zip` from Releases and extract it.
+- Download `notproton-discord-rpc-plugin.zip` from [Releases](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest) and extract it.
 - One archive covers both Rosetta 2 and FEX setups; you don't need to pick a variant.
 - If the archive was downloaded with a browser, macOS quarantines the extracted files. From the extracted folder, clear the flag — no `sudo` needed, and it is equivalent to right-click → Open:
 
@@ -96,7 +96,7 @@ xattr -dr com.apple.quarantine ./NotProtonRPCConfig.app
 xattr -dr com.apple.quarantine ./discord-rpc
 ```
 
-On macOS 15+, you can also right-click the app → **Open**, or use **System Settings → Privacy & Security → Open Anyway**.
+On macOS 15+, you can also right-click the app → **Open**, or use **System Settings → Privacy & Security → Open Anyway**. You can skip all of this and let `install.sh` offer to clear the flag for you.
 
 - Run `./install.sh` from the extracted folder. It detects the release layout, installs the pre-built binaries (no compilers needed), and offers to copy/open the config app.
 
@@ -107,6 +107,8 @@ notproton-discord-rpc-plugin/
   ├── install.sh
   ├── NotProtonRPCConfig.app
   ├── README.md
+  ├── CONFIGURING.md
+  ├── assets/
   ├── discord-rpc.conf
   └── discord-rpc/
       ├── config.conf
