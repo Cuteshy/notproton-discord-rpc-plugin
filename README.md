@@ -109,6 +109,7 @@ notproton-discord-rpc-plugin/
   ├── NotProtonRPCConfig.app
   ├── README.md
   ├── CONFIGURING.md
+  ├── LICENSE
   ├── assets/
   ├── discord-rpc.conf
   └── discord-rpc/
@@ -118,6 +119,14 @@ notproton-discord-rpc-plugin/
 ```
 
 To install manually, copy `discord-rpc.conf` to `~/Library/Application Support/notproton/plugins/` and the `discord-rpc/` folder next to it, then move `NotProtonRPCConfig.app` wherever you like (for example `~/Applications`). Downloaded files stay quarantined until you clear the flag as shown above.
+
+> **No terminal?** Drag `NotProtonRPCConfig.app` into `~/Applications`, open it, and click **Install Plugin** (clear the quarantine flag first if macOS blocks it).
+
+### Updating
+
+Run `./install.sh` again, or hit **Update Plugin** in the config app. It checks the latest release, verifies the published checksums, and skips the download entirely if your installed binaries already match. When there is a new build, your `config.conf` is ported into the latest template instead of being overwritten, and quarantine is cleared on the installed copies.
+
+Changes apply on the next game launch.
 
 ## Configuration
 
@@ -162,6 +171,10 @@ Or right-click the app → **Open**, or use **System Settings → Privacy & Secu
 **`install.sh` warns that `swiftc` is missing.** The plugin still installs, but the config app is skipped. Run `xcode-select --install`, then re-run `./install.sh`. The installer can also fall back to an existing `python3` for config porting.
 
 **Config edits don't show up in-game.** Changes apply on the next game launch; no Steam restart is needed.
+
+## License
+
+GPL-3.0 — see [LICENSE](LICENSE).
 
 ---
 
