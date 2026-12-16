@@ -1,8 +1,8 @@
 # Configuration Guide
 
-Global defaults live in `~/Library/Application Support/notproton/plugins/discord-rpc/config.conf` (`key = value`, applied on next game launch, preserved/ported on updates).
+The recommended way to edit global settings is the **config app** (`open ~/Applications/NotProtonRPCConfig.app`). It writes the same file described below, shows a live Discord preview, and installs/updates the plugin itself.
 
-Steam UI options and **Launch Options** override `config.conf` per game.
+Global defaults live in `~/Library/Application Support/notproton/plugins/discord-rpc/config.conf` (`key = value`, applied on next game launch). Installs and updates port existing keys into the latest template: new keys get their defaults, and keys the template no longer knows about are dropped. Per-game Steam UI options and **Launch Options** override `config.conf` for that game only.
 
 ## Options
 

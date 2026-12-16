@@ -1,6 +1,6 @@
 # notproton-discord-rpc-plugin
 
-A plugin for [NotProton](https://github.com/NotProtonNot/NotProton) (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client as well as a beautiful fallback mode. Uses no separate helper sessions/binaries, everything is handled automatically.
+A plugin for [NotProton](https://github.com/NotProtonNot/NotProton) (v1.3+) that bridges Discord game presence from Wine to the macOS Discord desktop client as well as a beautiful fallback mode. Runs without a separate helper session; everything is handled automatically.
 
 <img src="assets/preview.png" alt="Discord Rich Presence Preview" width="300" />
 
@@ -49,27 +49,63 @@ This plugin handles game presence through two paths:
 - Rosetta 2 or FEX (ARM64)
 - Discord for Mac (also tested with Sunbird / Discord Phoenix)
 - Basically everything NotProton requires
-- `clang` and `mingw-w64` (only required when building from source)
+
+Source installs only (the pre-built release zip needs no compilers):
+
+- Xcode Command Line Tools — `xcode-select --install` (builds the plugin and config app)
+- `mingw-w64` — `brew install mingw-w64` (builds the Windows helper)
 
 ## Installation
 
-### From Source (Quick Install or Update)
+### Recommended (source)
 
-Clone to your home directory and run the installer:
+Builds the plugin and the config app locally. Locally built files are never quarantined by macOS, so there are no Gatekeeper prompts.
 
 ```bash
 cd ~ && git clone https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin.git && cd notproton-discord-rpc-plugin && ./install.sh
 ```
 
-All plugin files are copied directly into `~/Library/Application Support/notproton/plugins/`. Once the installer finishes, it will offer to delete the cloned build folder for you (or you can safely delete it manually).
+The installer:
 
-### Pre-built Binaries
+1. If an existing install is found, offers to update it and ports `config.conf` to the latest format (new keys get defaults, unknown keys are dropped).
+2. Builds the plugin binaries.
+3. Builds the config app (`build/NotProtonRPCConfig.app`) and offers to copy it to `~/Applications` (default yes).
+4. Offers to open the config app.
+5. Offers to delete the cloned folder.
 
-1. Download `notproton-discord-rpc-plugin.zip` from Releases.
-2. Extract the archive and copy the files to your NotProton plugins directory:
+> [!NOTE]
+> If you decline the `~/Applications` copy, the app only exists inside the clone — deleting the clone deletes the app. The installer warns about this before cleanup.
+
+Flags:
+
+| Flag | Behavior |
+|---|---|
+| `./install.sh --reinstall` | Reinstall from scratch; prompts to port or erase `config.conf`. |
+| `./install.sh --uninstall` | Remove the plugin files and the `~/Applications` copy of the config app. |
+| `./install.sh --legacy` | CLI-only install: do not build, copy, or open the config app. |
+| `./install.sh --no-prompt` | Non-interactive: installs plugin files and builds the app in source installs, but never copies/opens it and never clears quarantine. |
+
+### Pre-built release zip
+
+- Download `notproton-discord-rpc-plugin.zip` from Releases and extract it.
+- If the archive was downloaded with a browser, macOS quarantines the extracted files. From the extracted folder, clear the flag — no `sudo` needed, and it is equivalent to right-click → Open:
+
+```bash
+xattr -dr com.apple.quarantine ./NotProtonRPCConfig.app
+xattr -dr com.apple.quarantine ./discord-rpc
+```
+
+On macOS 15+, you can also right-click the app → **Open**, or use **System Settings → Privacy & Security → Open Anyway**.
+
+- Run `./install.sh` from the extracted folder. It detects the release layout, installs the pre-built binaries (no compilers needed), and offers to copy/open the config app.
+
+The extracted archive contains:
 
 ```text
-~/Library/Application Support/notproton/plugins/
+notproton-discord-rpc-plugin/
+  ├── install.sh
+  ├── NotProtonRPCConfig.app
+  ├── README.md
   ├── discord-rpc.conf
   └── discord-rpc/
       ├── config.conf
@@ -77,27 +113,49 @@ All plugin files are copied directly into `~/Library/Application Support/notprot
       └── notproton-discord.exe
 ```
 
-If macOS Gatekeeper flags pre-built binaries downloaded via browser, remove the quarantine attribute:
-
-```bash
-xattr -dr com.apple.quarantine ~/Library/Application\ Support/notproton/plugins/discord-rpc/
-```
+To install manually, copy `discord-rpc.conf` to `~/Library/Application Support/notproton/plugins/` and the `discord-rpc/` folder next to it, then move `NotProtonRPCConfig.app` wherever you like (for example `~/Applications`). Downloaded files stay quarantined until you clear the flag as shown above.
 
 ## Configuration
 
-1. In NotProton, verify that `Discord Rich Presence` appears under **Plugins**.
-2. In Steam, open game **Properties** $\rightarrow$ **Compatibility** / **General**.
-3. Under **Developer**, enable **Discord Rich Presence** (and pick **Presence mode** / **Cover art style** directly in the UI).
+<img src="assets/configui.png" alt="Config app showing the General tab and live Discord preview" width="640" />
+
+- Open the config app (`open ~/Applications/NotProtonRPCConfig.app`, or the path the installer printed if you declined the copy). The **General** tab covers anything most people need (presence mode, cover art style, subtitle, badge/artwork overrides) with a live Discord preview. **Advanced** has tooltips, fallback delay, timer toggle, custom client ID, and socket directory.
+- In NotProton, verify that `Discord Rich Presence` appears under **Plugins**.
+- In Steam, open game **Properties** $\rightarrow$ **Compatibility** / **General**.
+- Under **Developer**, enable **Discord Rich Presence** (leaving **Presence mode** / **Cover art style** on **Default** uses the app's global settings; picking another option overrides it per game).
 
 <img src="assets/steamui.png" alt="Steam Developer Options" width="420" />
 
-For global `config.conf` keys, custom badges/artwork, and per-game Launch Options, see the **[Configuration Guide](CONFIGURING.md)**.
+The app writes `~/Library/Application Support/notproton/plugins/discord-rpc/config.conf`, and updates port your existing settings into the latest format. For raw keys, per-game overrides, and Launch Options, see the **[Configuration Guide](CONFIGURING.md)**.
 
 ## Uninstallation
 
 ```bash
-rm -rf ~/Library/Application\ Support/notproton/plugins/discord-rpc*
+./install.sh --uninstall
 ```
+
+This removes the plugin files and the `~/Applications/NotProtonRPCConfig.app` copy (only if it is this app, verified by bundle identifier). To remove things manually:
+
+```bash
+rm -rf ~/Library/Application\ Support/notproton/plugins/discord-rpc*
+rm -rf ~/Applications/NotProtonRPCConfig.app
+```
+
+## Troubleshooting
+
+**"The app is damaged" / "cannot be opened" after downloading the release zip.** The app is ad-hoc signed but not notarized, so macOS quarantines it. Clear the flag on the actual app path (no `sudo` needed):
+
+```bash
+xattr -dr com.apple.quarantine "/path/to/NotProtonRPCConfig.app"
+```
+
+Or right-click the app → **Open**, or use **System Settings → Privacy & Security → Open Anyway** (macOS 15+). Locally built apps have no quarantine flag and never hit this.
+
+**"I deleted the clone and the config app disappeared."** The app only lives in `~/Applications` if you accepted the copy prompt. Re-clone and run `./install.sh`, and accept the copy this time (or copy the app out before deleting the folder).
+
+**`install.sh` warns that `swiftc` is missing.** The plugin still installs, but the config app is skipped. Run `xcode-select --install`, then re-run `./install.sh`. The installer can also fall back to an existing `python3` for config porting.
+
+**Config edits don't show up in-game.** Changes apply on the next game launch; no Steam restart is needed.
 
 ---
 
