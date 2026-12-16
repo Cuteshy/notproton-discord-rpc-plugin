@@ -5,4 +5,5 @@ build/
 __pycache__/
 notproton_src/
 .cfgg.txt
+.agents/
 

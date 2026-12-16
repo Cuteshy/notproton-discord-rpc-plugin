@@ -4,8 +4,20 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+    paths-ignore:
+      - 'README.md'
+      - 'CONFIGURING.md'
+      - 'assets/**'
+      - '.agents/**'
+      - '.gitignore'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - 'CONFIGURING.md'
+      - 'assets/**'
+      - '.agents/**'
+      - '.gitignore'
 
 permissions:
   contents: write
