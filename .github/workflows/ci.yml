@@ -62,13 +62,14 @@ jobs:
           cp install.sh README.md CONFIGURING.md LICENSE release-pkg/
           cp -R assets release-pkg/
           (cd release-pkg && zip -r ../notproton-discord-rpc-plugin.zip .)
-
-          # Generate SHA-256 checksums for individual binaries and the release archive
+          (cd build && zip -qry ../NotProtonRPCConfig.app.zip NotProtonRPCConfig.app)
+          # Generate SHA-256 checksums for individual binaries and the release archives
           shasum -a 256 \
             build/discord_bridge.dylib \
             build/notproton-discord.exe \
             build/NotProtonRPCConfig.app/Contents/MacOS/NotProtonRPCConfig \
-            notproton-discord-rpc-plugin.zip > SHA256SUMS.txt
+            notproton-discord-rpc-plugin.zip \
+            NotProtonRPCConfig.app.zip > SHA256SUMS.txt
 
           # Generate release notes body
           cat <<EOF > release_notes.md
@@ -78,6 +79,7 @@ jobs:
 
           The config app is ad-hoc signed only; macOS may ask for confirmation on first launch.
           \`install.sh\` offers to clear the quarantine flag (no sudo needed).
+          Install with the app (recommended for non-technical users): grab \`NotProtonRPCConfig.app.zip\` and use **Install Plugin**.
 
           ### SHA-256 Checksums
           \`\`\`text
@@ -92,6 +94,7 @@ jobs:
           body_path: release_notes.md
           files: |
             notproton-discord-rpc-plugin.zip
+            NotProtonRPCConfig.app.zip
             SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

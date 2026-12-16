@@ -59,7 +59,7 @@ Runtime overhead is negligible: in testing, the helper used ~5.6 MB of resident 
 
 ## Installation
 
-### Recommended (source)
+### From source
 
 Builds the plugin and the config app locally. Locally built files are never quarantined by macOS, so there are no Gatekeeper prompts.
 
@@ -88,7 +88,9 @@ Flags:
 | `./install.sh --legacy` | CLI-only install: do not build, copy, or open the config app. |
 | `./install.sh --no-prompt` | Non-interactive: installs plugin files and builds the app in source installs, but never copies/opens it and never clears quarantine. |
 
-### Pre-built release zip
+### Pre-built
+
+> **Install with the app (recommended for non-technical users):** Download [NotProtonRPCConfig.app.zip](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest/download/NotProtonRPCConfig.app.zip), drag the app to `~/Applications`, open it (clear the quarantine flag if macOS complains), and click **Install Plugin**. It downloads the plugin for you, so this needs internet. The full zip below includes the plugin files for offline or manual installs.
 
 - Download `notproton-discord-rpc-plugin.zip` from [Releases](https://github.com/DevTheCoder-py/notproton-discord-rpc-plugin/releases/latest) and extract it.
 - One archive covers both Rosetta 2 and FEX setups; you don't need to pick a variant.
