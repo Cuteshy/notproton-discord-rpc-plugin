@@ -4,7 +4,7 @@ Bridges Discord game presence from Wine to the macOS Discord client on NotProton
 
 <img src="assets/preview.png" alt="Discord Rich Presence Preview" width="300" />
 
-> `small_image`/badge and `subtitle` can be configured or omitted.
+> `small_image`/badge and `subtitle` can be configured or omitted. Cover art sizes can also be changed. (E.g instead of a clipped box art use the title logo which fits cleanly into discord rpc.) Though I prefer the look of cover art for most games so that's why its the default.
 
 > Fallback mode only, games with native discord SDK integration will use pipe bridge as normal(identical to native)
 
