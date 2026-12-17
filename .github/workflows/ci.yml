@@ -79,6 +79,8 @@ jobs:
 
           Pre-built universal binaries compiled directly on clean GitHub Actions runner (\`macos-14\`).
 
+          Fallback presence artwork now resolves Steam's content-hashed CDN paths for newer apps, fixing missing cover art in Discord.
+
           The config app is ad-hoc signed only; macOS may ask for confirmation on first launch.
           Install with the app (recommended for non-technical users): grab \`NotProtonRPCConfig.app.zip\`, drag it to \`~/Applications\`, and use **Install Plugin**. Binaries and config files come from this release.
 
