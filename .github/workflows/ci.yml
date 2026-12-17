@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - 'README.md'
       - 'CONFIGURING.md'
+      - 'ANALYSIS.md'
       - 'assets/**'
       - '.agents/**'
       - '.gitignore'
@@ -15,6 +16,7 @@ on:
     paths-ignore:
       - 'README.md'
       - 'CONFIGURING.md'
+      - 'ANALYSIS.md'
       - 'assets/**'
       - '.agents/**'
       - '.gitignore'
@@ -78,8 +80,7 @@ jobs:
           Pre-built universal binaries compiled directly on clean GitHub Actions runner (\`macos-14\`).
 
           The config app is ad-hoc signed only; macOS may ask for confirmation on first launch.
-          \`install.sh\` offers to clear the quarantine flag (no sudo needed).
-          Install with the app (recommended for non-technical users): grab \`NotProtonRPCConfig.app.zip\` and use **Install Plugin**.
+          Install with the app (recommended for non-technical users): grab \`NotProtonRPCConfig.app.zip\`, drag it to \`~/Applications\`, and use **Install Plugin**. Binaries and config files come from this release.
 
           ### SHA-256 Checksums
           \`\`\`text

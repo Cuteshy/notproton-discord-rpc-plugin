@@ -42,6 +42,14 @@ To handle games without native Discord RPC support, `discord_bridge.dylib` inclu
 2. It parses the corresponding Steam manifest (`appmanifest_<appid>.acf`) to obtain the canonical game title.
 3. The thread waits for a configurable grace period (default 3 seconds) for the game to write to any of the Win32 named pipes. If native named pipe traffic is detected, the fallback thread terminates immediately and named pipe forwarding takes precedence.
 4. If the grace period expires with no pipe traffic, the bridge connects directly to Discord's UNIX socket under application ID `1508914471433928824`.
-5. By default, it fetches the official 600x900 HD vertical box art from Steam's CDN (`shared.fastly.steamstatic.com/store_item_assets/steam/apps/<appid>/library_600x900.jpg`), or other asset formats (`header`, `hero`, `logo`, `icon`) configured via `NOTPROTON_DISCORD_ART`.
+5. It resolves the large-image artwork from Steam's CDN: 600x900 vertical box art by default, or `header`, `hero`, `logo`, or `icon` configured via `NOTPROTON_DISCORD_ART`. See Artwork Resolution below.
 6. It sends a `SET_ACTIVITY` payload with `status_display_type: 2`, the game title, elapsed start time, and image assets.
 7. If the game later initiates named pipe traffic, the bridge sends a clear-activity frame and hands control over to the game's native RPC session.
+
+## Artwork Resolution
+
+Legacy Steam apps serve library assets flat at `shared.fastly.steamstatic.com/store_item_assets/steam/apps/<appid>/<file>`. Newer apps only serve content-hashed paths, `<appid>/<sha1>/<file>`, and the flat path returns 404. The activity still sends, so Discord displays a card with no artwork unless the URL is resolved.
+
+The Steam client caches each asset under the same `<sha1>/<file>` layout in `appcache/librarycache/<appid>/`, so the cache directory name supplies the hash without any network request from the dylib. Lookup is per asset type (`library_600x900.jpg` / `library_capsule.jpg` for cover, `library_header.jpg` / `header.jpg`, `library_hero.jpg`, `logo.png`) because hashes differ between assets. If the same file exists under multiple hashes, the most recently modified one wins. The cached capsule is 300x450, so the cover request uses the `_2x` CDN filename to keep 600x900 artwork. When nothing is cached for a type, the bridge falls back to the legacy flat URL. `icon` mode uses the cached icon hash when present and otherwise falls back to the cover lookup.
+
+The broadcast log prints the resolved `large_image` URL.
