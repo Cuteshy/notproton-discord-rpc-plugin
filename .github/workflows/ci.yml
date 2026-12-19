@@ -62,7 +62,6 @@ jobs:
           cp build/notproton-discord.exe release-pkg/discord-rpc/
           cp plugin/config.conf release-pkg/discord-rpc/
           cp install.sh README.md CONFIGURING.md LICENSE release-pkg/
-          cp -R assets release-pkg/
           (cd release-pkg && zip -r ../notproton-discord-rpc-plugin.zip .)
           (cd build && zip -qry ../NotProtonRPCConfig.app.zip NotProtonRPCConfig.app)
           # Generate SHA-256 checksums for individual binaries and the release archives
