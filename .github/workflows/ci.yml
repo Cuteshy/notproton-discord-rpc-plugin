@@ -78,7 +78,16 @@ jobs:
 
           Pre-built universal binaries compiled directly on clean GitHub Actions runner (\`macos-14\`).
 
-          Fallback presence artwork now resolves Steam's content-hashed CDN paths for newer apps, fixing missing cover art in Discord.
+          ### Changes
+
+          - Plugin updates are staged and swapped in with a rollback copy, so an interrupted update no longer leaves a half-installed plugin.
+          - Fallback presence resumes if a game's native RPC connection drops, and handoff waits until the game actually sends RPC traffic.
+          - Oversized Discord responses no longer desync the IPC stream.
+          - Steam AppID and Discord client ID overrides must be numeric; invalid values are ignored instead of producing broken artwork URLs or handshakes.
+          - The config app and bridge now read config the same way, including \`show_timer = FALSE\`, \`fallback_delay = 10abc\`, and the legacy \`art\` key.
+          - **Update Plugin** now notices releases that only change the plugin descriptor or config template.
+          - The config app asks before discarding unsaved changes on Reset, Reload, or quit.
+          - Fixed a rare crash when the Windows pipe helper cannot start both relay threads.
 
           The config app is ad-hoc signed only; macOS may ask for confirmation on first launch.
           Install with the app (recommended for non-technical users): grab \`NotProtonRPCConfig.app.zip\`, drag it to \`~/Applications\`, and use **Install Plugin**. Binaries and config files come from this release.
