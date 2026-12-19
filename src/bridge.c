@@ -932,6 +932,33 @@ static char *trim_whitespace(char *s)
     return s;
 }
 
+// Accepts the same spellings as the config app: 1/0 and true/false, any case.
+static bool parse_bool(const char *value, bool *out)
+{
+    if (!value) return false;
+    if (strcasecmp(value, "1") == 0 || strcasecmp(value, "true") == 0) {
+        *out = true;
+        return true;
+    }
+    if (strcasecmp(value, "0") == 0 || strcasecmp(value, "false") == 0) {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+// Rejects trailing garbage, which atoi() used to accept.
+static bool parse_int_range(const char *value, int minimum, int maximum, int *out)
+{
+    if (!value || !*value) return false;
+    char *end;
+    errno = 0;
+    long parsed = strtol(value, &end, 10);
+    if (errno || end == value || *end || parsed < minimum || parsed > maximum) return false;
+    *out = (int)parsed;
+    return true;
+}
+
 static void load_bridge_config(const char *plugin_dir, struct bridge_config *cfg)
 {
     memset(cfg, 0, sizeof(*cfg));
@@ -988,16 +1015,22 @@ static void load_bridge_config(const char *plugin_dir, struct bridge_config *cfg
                 cfg->disable_auto = false;
             }
         } else if (strcmp(key, "force_auto") == 0 && *val) {
-            cfg->has_force_auto = true;
-            cfg->force_auto = (strcmp(val, "0") != 0 && strcmp(val, "false") != 0);
+            bool parsed;
+            if (parse_bool(val, &parsed)) {
+                cfg->has_force_auto = true;
+                cfg->force_auto = parsed;
+            }
         } else if (strcmp(key, "disable_auto") == 0 && *val) {
-            cfg->has_disable_auto = true;
-            cfg->disable_auto = (strcmp(val, "0") != 0 && strcmp(val, "false") != 0);
+            bool parsed;
+            if (parse_bool(val, &parsed)) {
+                cfg->has_disable_auto = true;
+                cfg->disable_auto = parsed;
+            }
         } else if ((strcmp(key, "fallback_delay") == 0 || strcmp(key, "wait_sec") == 0) && *val) {
-            int w = atoi(val);
-            if (w >= 0 && w <= 60) {
+            int parsed;
+            if (parse_int_range(val, 0, 60, &parsed)) {
                 cfg->has_wait_sec = true;
-                cfg->wait_sec = w;
+                cfg->wait_sec = parsed;
             }
         } else if (strcmp(key, "socket_dir") == 0 && *val) {
             cfg->has_socket_dir = true;
@@ -1024,8 +1057,11 @@ static void load_bridge_config(const char *plugin_dir, struct bridge_config *cfg
             strncpy(cfg->large_text, val, sizeof(cfg->large_text) - 1);
             cfg->large_text[sizeof(cfg->large_text) - 1] = '\0';
         } else if (strcmp(key, "show_timer") == 0 && *val) {
-            cfg->has_show_timer = true;
-            cfg->show_timer = (strcmp(val, "0") != 0 && strcmp(val, "false") != 0);
+            bool parsed;
+            if (parse_bool(val, &parsed)) {
+                cfg->has_show_timer = true;
+                cfg->show_timer = parsed;
+            }
         }
     }
     fclose(f);
@@ -1051,9 +1087,10 @@ static void resolve_mode_flags(const struct bridge_config *cfg, bool *out_force_
     }
 
     const char *env_force = getenv("NOTPROTON_DISCORD_FORCE_AUTO");
-    if (env_force) force_auto = (strcmp(env_force, "0") != 0);
+    bool parsed;
+    if (env_force && parse_bool(env_force, &parsed)) force_auto = parsed;
     const char *env_no_auto = getenv("NOTPROTON_DISCORD_DISABLE_AUTO");
-    if (env_no_auto) disable_auto = (strcmp(env_no_auto, "0") != 0);
+    if (env_no_auto && parse_bool(env_no_auto, &parsed)) disable_auto = parsed;
 
     *out_force_auto = force_auto;
     *out_disable_auto = disable_auto;
@@ -1095,8 +1132,8 @@ static void *auto_presence_thread(void *arg)
     int wait_seconds = info->cfg.has_wait_sec ? info->cfg.wait_sec : 3;
     const char *env_wait = getenv_alias("DISCORD_RPC_FALLBACK_DELAY", "NOTPROTON_DISCORD_WAIT_SEC");
     if (env_wait && *env_wait) {
-        int w = atoi(env_wait);
-        if (w >= 0 && w <= 60) wait_seconds = w;
+        int parsed;
+        if (parse_int_range(env_wait, 0, 60, &parsed)) wait_seconds = parsed;
     }
 
     // Grace period to see if the game starts with native RPC.
@@ -1174,7 +1211,8 @@ static void *auto_presence_thread(void *arg)
     bool show_timer = info->cfg.has_show_timer ? info->cfg.show_timer : true;
     const char *env_timer = getenv("DISCORD_RPC_SHOW_TIMER");
     if (env_timer && *env_timer) {
-        show_timer = (strcmp(env_timer, "0") != 0 && strcmp(env_timer, "false") != 0);
+        bool parsed;
+        if (parse_bool(env_timer, &parsed)) show_timer = parsed;
     }
 
     time_t last_broadcast = 0;
@@ -1576,7 +1614,11 @@ __attribute__((constructor))
 static void discord_bridge_init(void)
 {
     const char *env_disable = getenv_alias("DISCORD_RPC_DISABLE", "NOTPROTON_DISCORD_DISABLE");
-    if (env_disable && strcmp(env_disable, "0") != 0 && strcmp(env_disable, "false") != 0) return;
+    if (env_disable) {
+        bool disabled = true; // unreadable values keep disabling the plugin
+        parse_bool(env_disable, &disabled);
+        if (disabled) return;
+    }
 
     // Prevent double-init or recursing into child processes
     if (getenv("NOTPROTON_DISCORD_ACTIVE")) return;

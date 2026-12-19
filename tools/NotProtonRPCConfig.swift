@@ -221,7 +221,7 @@ final class ConfigStore: ObservableObject {
             case "mode":
                 if ["auto", "fallback", "native_only"].contains(val) { cfg.mode = val }
                 else if val == "instant" { cfg.mode = "fallback" }
-            case "artwork":
+            case "artwork", "art":
                 if ["cover", "header", "hero", "logo", "icon"].contains(val) { cfg.artwork = val }
             case "subtitle", "state":
                 cfg.subtitle = val

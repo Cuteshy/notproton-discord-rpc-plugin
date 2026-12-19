@@ -206,7 +206,7 @@ def test_details_fallback():
                 proc.kill()
             server.close()
 
-def test_config_conf(config_text, extra_env=None, expected_state="__UNSET__", expected_art_substr="library_600x900.jpg", expected_small_image="__UNSET__"):
+def test_config_conf(config_text, extra_env=None, expected_state="__UNSET__", expected_art_substr="library_600x900.jpg", expected_small_image="__UNSET__", expected_timer="__UNSET__"):
     with tempfile.TemporaryDirectory(dir="/tmp") as tmpdir:
         sock_path = os.path.join(tmpdir, "discord-ipc-0")
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -271,6 +271,11 @@ def test_config_conf(config_text, extra_env=None, expected_state="__UNSET__", ex
                 assert activity.get("assets", {}).get("small_image") == expected_small_image, f"Expected small_image '{expected_small_image}', got {activity.get('assets')}"
             if extra_env and extra_env.get("DISCORD_RPC_SHOW_TIMER") in ("0", "false"):
                 assert "timestamps" not in activity, f"Expected timestamps omitted, got {activity.get('timestamps')}"
+            if expected_timer != "__UNSET__":
+                if expected_timer:
+                    assert "timestamps" in activity, f"Expected timestamps, got {activity.get('timestamps')}"
+                else:
+                    assert "timestamps" not in activity, f"Expected timestamps omitted, got {activity.get('timestamps')}"
             if extra_env and extra_env.get("DISCORD_RPC_SMALL_TEXT"):
                 assert activity.get("assets", {}).get("small_text") == extra_env["DISCORD_RPC_SMALL_TEXT"]
             if extra_env and extra_env.get("DISCORD_RPC_LARGE_TEXT"):
@@ -707,6 +712,10 @@ def main():
     test_config_conf('subtitle = "Gaming on Mac"\nartwork = header\nmode = fallback\n', expected_state="Gaming on Mac", expected_art_substr="header.jpg")
     test_config_conf('subtitle =\nmode = fallback\n', expected_state=None)
     test_config_conf('subtitle = Global Subtext\nmode = fallback\n', extra_env={"DISCORD_RPC_SUBTITLE": "Per-Game Override"}, expected_state="Per-Game Override")
+    # Test boolean spellings are case-insensitive in config.conf and env
+    test_config_conf('mode = fallback\nshow_timer = FALSE\n', expected_timer=False)
+    test_config_conf('mode = fallback\nshow_timer = TRUE\n', expected_timer=True)
+    test_config_conf('mode = fallback\n', extra_env={"DISCORD_RPC_SHOW_TIMER": "FALSE"}, expected_timer=False)
     # Test native RPC handoff pauses fallback and resumes when the native connection drops
     test_native_rpc_handoff_resume()
     # Test oversized responses do not desync the frame stream
