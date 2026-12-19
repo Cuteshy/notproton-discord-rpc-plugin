@@ -169,7 +169,12 @@ static DWORD WINAPI serve(void *parameter)
                 CreateThread(NULL, 0, pump, &down, 0, NULL),
                 CreateThread(NULL, 0, pump, &up, 0, NULL),
             };
-            if (threads[0] && threads[1]) WaitForMultipleObjects(2, threads, TRUE, INFINITE);
+            // Both pumps share this frame's session and direction objects. If either
+            // fails to start, stop the one that did before the frame goes away.
+            if (!threads[0] || !threads[1]) SetEvent(s.closed);
+            for (size_t i = 0; i < 2; ++i) {
+                if (threads[i]) WaitForSingleObject(threads[i], INFINITE);
+            }
             for (size_t i = 0; i < 2; ++i) if (threads[i]) CloseHandle(threads[i]);
             CloseHandle(s.closed);
         }
