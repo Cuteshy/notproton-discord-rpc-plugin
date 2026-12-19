@@ -311,7 +311,7 @@ final class ConfigStore: ObservableObject {
                     checksums = Self.parseChecksums(sumsText)
                 }
 
-                if !force, Self.installedPluginMatches(checksums, pluginsDir: pluginsDir) {
+                if !force, Self.installedPluginMatches(checksums, pluginsDir: pluginsDir, tag: tagName) {
                     await MainActor.run {
                         self.isUpdatingPlugin = false
                         self.statusMessage = "Already up to date (\(tagName)) — installed binaries match release checksums"
@@ -387,6 +387,8 @@ final class ConfigStore: ObservableObject {
                 try fm.copyItem(at: srcDylib, to: stagedDylib)
                 try fm.copyItem(at: srcExe, to: stagedExe)
                 try fm.copyItem(at: srcConf, to: stagedDescriptor)
+                try tagName.write(to: stagedSubdir.appendingPathComponent(".release-tag"),
+                                  atomically: true, encoding: .utf8)
 
                 // Port existing settings into the latest template (or create it on fresh install).
                 var configNote = "config.conf preserved"
@@ -487,7 +489,11 @@ final class ConfigStore: ObservableObject {
 
     /// True only when the plugin is fully installed and every published binary
     /// checksum has a matching installed file.
-    private static func installedPluginMatches(_ checksums: [String: String], pluginsDir: URL) -> Bool {
+    ///
+    /// The checksum file only covers the binaries, so the release tag written at
+    /// install time is checked too. That way a release which only changes the
+    /// descriptor or config template is still applied.
+    private static func installedPluginMatches(_ checksums: [String: String], pluginsDir: URL, tag: String) -> Bool {
         let fm = FileManager.default
         guard fm.fileExists(atPath: pluginsDir.appendingPathComponent("discord-rpc.conf").path) else { return false }
         let dir = pluginsDir.appendingPathComponent("discord-rpc")
@@ -498,6 +504,8 @@ final class ConfigStore: ObservableObject {
                   let actual = sha256Hex(of: dir.appendingPathComponent(name)),
                   actual == expected else { return false }
         }
+        guard let installed = try? String(contentsOf: dir.appendingPathComponent(".release-tag"), encoding: .utf8),
+              installed.trimmingCharacters(in: .whitespacesAndNewlines) == tag else { return false }
         return true
     }
 
