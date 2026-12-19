@@ -164,6 +164,8 @@ enum ConfigPorting {
     }
 }
 
+enum DiscardAction { case reset, reload }
+
 final class ConfigStore: ObservableObject {
     @Published var config = RPCConfig()
     @Published var savedConfig = RPCConfig()
@@ -173,6 +175,7 @@ final class ConfigStore: ObservableObject {
     @Published var hoveringSmall: Bool = false
     @Published var isUpdatingPlugin: Bool = false
     @Published var pluginInstalled: Bool = false
+    @Published var pendingDiscard: DiscardAction?
 
     let pluginsDir: URL
     let configURL: URL
@@ -776,7 +779,7 @@ struct DiscordPreviewCard: View {
 }
 
 struct ContentView: View {
-    @StateObject private var store = ConfigStore()
+    @ObservedObject var store: ConfigStore
 
     var body: some View {
         VStack(spacing: 0) {
@@ -840,10 +843,18 @@ struct ContentView: View {
                 .disabled(store.isUpdatingPlugin)
 
                 Button("Reset Defaults") {
-                    store.resetToDefaults()
+                    if store.hasUnsavedChanges {
+                        store.pendingDiscard = .reset
+                    } else {
+                        store.resetToDefaults()
+                    }
                 }
                 Button("Reload") {
-                    store.load()
+                    if store.hasUnsavedChanges {
+                        store.pendingDiscard = .reload
+                    } else {
+                        store.load()
+                    }
                 }
                 Button("Save Config") {
                     store.save()
@@ -856,6 +867,22 @@ struct ContentView: View {
             .padding(.vertical, 10)
         }
         .frame(minWidth: 700, minHeight: 430)
+        .alert("Discard unsaved changes?", isPresented: Binding(
+            get: { store.pendingDiscard != nil },
+            set: { if !$0 { store.pendingDiscard = nil } }
+        )) {
+            Button("Cancel", role: .cancel) { store.pendingDiscard = nil }
+            Button("Discard", role: .destructive) {
+                switch store.pendingDiscard {
+                case .reset: store.resetToDefaults()
+                case .reload: store.load()
+                case nil: break
+                }
+                store.pendingDiscard = nil
+            }
+        } message: {
+            Text("Your edits have not been saved.")
+        }
     }
 
     private var generalTab: some View {
@@ -953,20 +980,35 @@ struct ContentView: View {
 
 struct NotProtonRPCConfigApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @StateObject private var store = ConfigStore()
 
     var body: some Scene {
         WindowGroup("NotProton Discord RPC Config") {
-            ContentView()
+            ContentView(store: store)
                 .preferredColorScheme(.dark)
+                .onAppear { appDelegate.store = store }
         }
         .windowResizability(.contentSize)
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var store: ConfigStore?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let store, store.hasUnsavedChanges else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Discard unsaved changes?"
+        alert.informativeText = "Your edits to config.conf have not been saved."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Discard")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
