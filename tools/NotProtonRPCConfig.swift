@@ -356,41 +356,99 @@ final class ConfigStore: ObservableObject {
                     throw NSError(domain: "Update", code: 4, userInfo: [NSLocalizedDescriptionKey: "Archive missing expected plugin files"])
                 }
 
+                // Verify the extracted binaries before touching the live install.
+                for (name, url) in [("discord_bridge.dylib", srcDylib), ("notproton-discord.exe", srcExe)] {
+                    if let expected = checksums[name] {
+                        guard let actual = Self.sha256Hex(of: url), actual == expected else {
+                            throw NSError(domain: "Update", code: 5, userInfo: [NSLocalizedDescriptionKey: "Checksum mismatch for \(name)"])
+                        }
+                    }
+                }
+
+                try fm.createDirectory(at: pluginsDir, withIntermediateDirectories: true)
+
                 let destSubdir = pluginsDir.appendingPathComponent("discord-rpc")
-                try fm.createDirectory(at: destSubdir, withIntermediateDirectories: true)
+                let destConf = destSubdir.appendingPathComponent("config.conf")
+                let destDescriptor = pluginsDir.appendingPathComponent("discord-rpc.conf")
+
+                // Build the new install next to the existing one so the final swap happens
+                // on the same volume and the live files stay untouched until everything is ready.
+                let stagingRoot = pluginsDir.appendingPathComponent(".np-rpc-staging-\(UUID().uuidString)")
+                let backupRoot = pluginsDir.appendingPathComponent(".np-rpc-backup-\(UUID().uuidString)")
+                try fm.createDirectory(at: stagingRoot, withIntermediateDirectories: true)
+                defer { try? fm.removeItem(at: stagingRoot) }
+
+                let stagedSubdir = stagingRoot.appendingPathComponent("discord-rpc")
+                try fm.createDirectory(at: stagedSubdir, withIntermediateDirectories: true)
+                let stagedDylib = stagedSubdir.appendingPathComponent("discord_bridge.dylib")
+                let stagedExe = stagedSubdir.appendingPathComponent("notproton-discord.exe")
+                let stagedConf = stagedSubdir.appendingPathComponent("config.conf")
+                let stagedDescriptor = stagingRoot.appendingPathComponent("discord-rpc.conf")
+                try fm.copyItem(at: srcDylib, to: stagedDylib)
+                try fm.copyItem(at: srcExe, to: stagedExe)
+                try fm.copyItem(at: srcConf, to: stagedDescriptor)
 
                 // Port existing settings into the latest template (or create it on fresh install).
-                let destConf = destSubdir.appendingPathComponent("config.conf")
                 var configNote = "config.conf preserved"
                 if fm.fileExists(atPath: srcTemplate.path) {
                     if fm.fileExists(atPath: destConf.path) {
                         do {
-                            try ConfigPorting.port(old: destConf, template: srcTemplate, output: destConf)
+                            try ConfigPorting.port(old: destConf, template: srcTemplate, output: stagedConf)
                             configNote = "config.conf ported"
                         } catch {
+                            try fm.copyItem(at: destConf, to: stagedConf)
                             configNote = "config.conf preserved (port failed)"
                         }
-                    } else if (try? fm.copyItem(at: srcTemplate, to: destConf)) != nil {
+                    } else {
+                        try fm.copyItem(at: srcTemplate, to: stagedConf)
                         configNote = "config.conf created"
                     }
+                } else if fm.fileExists(atPath: destConf.path) {
+                    try fm.copyItem(at: destConf, to: stagedConf)
                 }
 
-                let replacements: [(URL, URL)] = [
-                    (srcConf, pluginsDir.appendingPathComponent("discord-rpc.conf")),
-                    (srcDylib, destSubdir.appendingPathComponent("discord_bridge.dylib")),
-                    (srcExe, destSubdir.appendingPathComponent("notproton-discord.exe"))
-                ]
-                for (src, dst) in replacements {
-                    if fm.fileExists(atPath: dst.path) { try fm.removeItem(at: dst) }
-                    try fm.copyItem(at: src, to: dst)
-                }
-
-                // Clear Gatekeeper quarantine from downloaded binaries
+                // Clear Gatekeeper quarantine from downloaded files before they go live.
                 let xattr = Process()
                 xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
-                xattr.arguments = ["-dr", "com.apple.quarantine", destSubdir.path]
+                xattr.arguments = ["-dr", "com.apple.quarantine", stagingRoot.path]
                 try? xattr.run()
                 xattr.waitUntilExit()
+
+                // Swap staged files into place, keeping backups so any failure restores the old install.
+                try fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)
+                defer { try? fm.removeItem(at: backupRoot) }
+
+                var movedOldPlugin = false
+                var movedOldDescriptor = false
+                var installedNewPlugin = false
+                var installedNewDescriptor = false
+                func rollback() {
+                    if installedNewDescriptor { try? fm.removeItem(at: destDescriptor) }
+                    if installedNewPlugin { try? fm.removeItem(at: destSubdir) }
+                    if movedOldDescriptor {
+                        try? fm.moveItem(at: backupRoot.appendingPathComponent("discord-rpc.conf"), to: destDescriptor)
+                    }
+                    if movedOldPlugin {
+                        try? fm.moveItem(at: backupRoot.appendingPathComponent("discord-rpc"), to: destSubdir)
+                    }
+                }
+                do {
+                    if fm.fileExists(atPath: destSubdir.path) {
+                        try fm.moveItem(at: destSubdir, to: backupRoot.appendingPathComponent("discord-rpc"))
+                        movedOldPlugin = true
+                    }
+                    if fm.fileExists(atPath: destDescriptor.path) {
+                        try fm.moveItem(at: destDescriptor, to: backupRoot.appendingPathComponent("discord-rpc.conf"))
+                        movedOldDescriptor = true
+                    }
+                    try fm.moveItem(at: stagedSubdir, to: destSubdir)
+                    installedNewPlugin = true
+                    try fm.moveItem(at: stagedDescriptor, to: destDescriptor)
+                    installedNewDescriptor = true
+                } catch {
+                    rollback()
+                    throw error
+                }
 
                 let configSummary = configNote
                 await MainActor.run {
