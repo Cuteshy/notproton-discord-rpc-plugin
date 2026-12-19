@@ -543,6 +543,67 @@ int main(int argc, char **argv) {
                     pass
             server.close()
 
+def test_oversized_frame_keeps_stream_aligned():
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmpdir:
+        sock_path = os.path.join(tmpdir, "discord-ipc-0")
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(sock_path)
+        server.listen(1)
+        server.settimeout(6.0)
+
+        steam_apps = os.path.join(tmpdir, "Library", "Application Support", "Steam", "steamapps")
+        os.makedirs(steam_apps, exist_ok=True)
+        with open(os.path.join(steam_apps, "appmanifest_205100.acf"), "w") as f:
+            f.write('"AppState"\n{\n\t"appid"\t\t"205100"\n\t"name"\t\t"Dishonored"\n}\n')
+
+        env = dict(os.environ)
+        env["HOME"] = tmpdir
+        env["NOTPROTON_DISCORD_SOCKET_DIR"] = tmpdir
+        env["STEAM_COMPAT_APP_ID"] = "205100"
+        env["DISCORD_RPC_MODE"] = "fallback"
+        env["DISCORD_RPC_FALLBACK_DELAY"] = "0"
+        env["DYLD_INSERT_LIBRARIES"] = os.path.abspath("build/discord_bridge.dylib")
+
+        fake_wine = os.path.join(tmpdir, "wine")
+        subprocess.run(["cc", "-x", "c", "-o", fake_wine, "-"], input=b"#include <unistd.h>\nint main(){ sleep(10); return 0; }\n", check=True)
+        proc = subprocess.Popen([fake_wine], env=env)
+        try:
+            client, _ = server.accept()
+            client.settimeout(6.0)
+
+            op, length = struct.unpack("<II", client.recv(8))
+            assert op == 0
+            client.recv(length)
+
+            # Larger than the bridge's 4095-byte response buffer.
+            oversized = b"x" * 6000
+            client.sendall(struct.pack("<II", 1, len(oversized)) + oversized)
+
+            op, length = struct.unpack("<II", client.recv(8))
+            assert op == 1, f"Expected SET_ACTIVITY after oversized frame, got opcode {op}"
+            activity = json.loads(client.recv(length).decode("utf-8"))
+            assert activity.get("cmd") == "SET_ACTIVITY"
+
+            response = json.dumps({"cmd": "SET_ACTIVITY", "evt": None, "data": {}}).encode("utf-8")
+            client.sendall(struct.pack("<II", 1, len(response)) + response)
+
+            # Leftover payload bytes used to be read as the next header, which
+            # closed the connection. It should now stay open and idle.
+            client.settimeout(2.0)
+            try:
+                trailing = client.recv(1)
+            except socket.timeout:
+                trailing = None
+            assert trailing is None, "connection closed after an oversized frame"
+            print("  ok    oversized frame drained, stream stays aligned")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                proc.kill()
+            server.close()
+
 def main():
     test_game("205100", "Dishonored")
     test_game("312520", "Rain World")
@@ -587,6 +648,8 @@ def main():
     test_config_conf('subtitle = Global Subtext\nmode = fallback\n', extra_env={"DISCORD_RPC_SUBTITLE": "Per-Game Override"}, expected_state="Per-Game Override")
     # Test native RPC handoff pauses fallback and resumes when the native connection drops
     test_native_rpc_handoff_resume()
+    # Test oversized responses do not desync the frame stream
+    test_oversized_frame_keeps_stream_aligned()
     # Test disabled flags (both new and legacy)
     test_disabled({"DISCORD_RPC_DISABLE": "1"})
     test_disabled({"DISCORD_RPC_MODE": "native_only"})

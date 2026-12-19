@@ -372,6 +372,9 @@ static int run_bridge_loop(int listener, const char *token, pid_t child, int wak
 // AUTO-PRESENCE (Automatic Steam game detection & Discord activity broadcast)
 // -----------------------------------------------------------------------------
 #ifndef BUILD_HOST_CLI
+// Frames above this are treated as a broken stream instead of being drained.
+#define IPC_MAX_PAYLOAD (4u * 1024u * 1024u)
+
 static int write_ipc_frame(int fd, uint32_t opcode, const char *payload)
 {
     if (fd < 0 || !payload) return -1;
@@ -414,6 +417,7 @@ static int read_ipc_frame(int fd, uint32_t *opcode, char *buffer, size_t bufsize
     }
     *opcode = header[0];
     uint32_t payload_len = header[1];
+    if (payload_len > IPC_MAX_PAYLOAD) return -1;
     uint32_t to_read = payload_len < (bufsize - 1) ? payload_len : (uint32_t)(bufsize - 1);
     read_bytes = 0;
     while (read_bytes < to_read) {
@@ -422,6 +426,18 @@ static int read_ipc_frame(int fd, uint32_t *opcode, char *buffer, size_t bufsize
         if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
         if (n <= 0) return -1;
         read_bytes += (size_t)n;
+    }
+    // The caller only gets bufsize-1 bytes, but the rest of the payload still has
+    // to leave the socket or the next read would start mid-frame.
+    uint32_t remaining = payload_len - to_read;
+    char discard[1024];
+    while (remaining > 0) {
+        size_t chunk = remaining < sizeof(discard) ? remaining : sizeof(discard);
+        if (poll(&p, 1, 1000) <= 0) return -1;
+        ssize_t n = recv(fd, discard, chunk, 0);
+        if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
+        if (n <= 0) return -1;
+        remaining -= (uint32_t)n;
     }
     buffer[read_bytes] = '\0';
     return 0;
