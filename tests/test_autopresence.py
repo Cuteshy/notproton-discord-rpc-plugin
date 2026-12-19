@@ -8,6 +8,7 @@ and transmits a SET_ACTIVITY frame with game title, elapsed timer, and Steam CDN
 
 import os
 import shutil
+import signal
 import socket
 import struct
 import json
@@ -390,6 +391,158 @@ def test_external_library_and_shortcuts():
                 proc.kill()
             server.close()
 
+def test_native_rpc_handoff_resume():
+    def recv_exact(sock, size):
+        data = bytearray()
+        while len(data) < size:
+            chunk = sock.recv(size - len(data))
+            if not chunk:
+                raise EOFError("peer closed before all bytes arrived")
+            data.extend(chunk)
+        return bytes(data)
+
+    def read_frame(sock):
+        op, length = struct.unpack("<II", recv_exact(sock, 8))
+        return op, json.loads(recv_exact(sock, length).decode("utf-8"))
+
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmpdir:
+        sock_path = os.path.join(tmpdir, "discord-ipc-0")
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(sock_path)
+        server.listen(5)
+        server.settimeout(6.0)
+
+        steam_apps = os.path.join(tmpdir, "Library", "Application Support", "Steam", "steamapps")
+        os.makedirs(steam_apps, exist_ok=True)
+        with open(os.path.join(steam_apps, "appmanifest_205100.acf"), "w") as f:
+            f.write('"AppState"\n{\n\t"appid"\t\t"205100"\n\t"name"\t\t"Dishonored"\n}\n')
+        os.makedirs(os.path.join(tmpdir, "Library", "Application Support", "notproton"), exist_ok=True)
+
+        plugin_dir = os.path.join(tmpdir, "plugin")
+        os.makedirs(plugin_dir, exist_ok=True)
+        dylib_copy = os.path.join(plugin_dir, "discord_bridge.dylib")
+        shutil.copy2("build/discord_bridge.dylib", dylib_copy)
+
+        ctl_dir = os.path.join(tmpdir, "native-ctl")
+        os.makedirs(ctl_dir, exist_ok=True)
+        helper_path = os.path.join(plugin_dir, "notproton-discord.exe")
+        helper = f'''#!{sys.executable}
+import os, socket, time
+from pathlib import Path
+port = int(os.environ["NOTPROTON_DISCORD_PORT"])
+token = os.environ["NOTPROTON_DISCORD_TOKEN"].encode()
+ctl = Path({ctl_dir!r})
+(ctl / "helper.pid").write_text(str(os.getpid()))
+control = socket.create_connection(("127.0.0.1", port))
+control.sendall(token + bytes([0]))
+stream = None
+deadline = time.time() + 15
+while time.time() < deadline:
+    if stream is None and (ctl / "start").exists():
+        stream = socket.create_connection(("127.0.0.1", port))
+        stream.sendall(token + bytes([1]))
+        stream.sendall(b"native-rpc-traffic")
+        (ctl / "started").write_text("1")
+    if stream is not None and (ctl / "stop").exists():
+        stream.close()
+        stream = None
+        (ctl / "stopped").write_text("1")
+        break
+    time.sleep(0.05)
+time.sleep(10)
+'''
+        with open(helper_path, "w") as f:
+            f.write(helper)
+        os.chmod(helper_path, 0o755)
+
+        fake_wine = os.path.join(tmpdir, "wine")
+        wine_src = b'''#include <unistd.h>
+int main(int argc, char **argv) {
+    if (argc > 1) {
+        execv(argv[1], &argv[1]);
+        return 1;
+    }
+    sleep(20);
+    return 0;
+}
+'''
+        subprocess.run(["cc", "-x", "c", "-o", fake_wine, "-"], input=wine_src, check=True)
+
+        env = dict(os.environ)
+        env["HOME"] = tmpdir
+        env["NOTPROTON_DISCORD_SOCKET_DIR"] = tmpdir
+        env["STEAM_COMPAT_APP_ID"] = "205100"
+        env["DISCORD_RPC_FALLBACK_DELAY"] = "0"
+        env["DYLD_INSERT_LIBRARIES"] = dylib_copy
+        env.pop("NOTPROTON_DISCORD_ACTIVE", None)
+
+        proc = subprocess.Popen([fake_wine], env=env)
+        clients = []
+        try:
+            # Fallback presence connects and broadcasts first.
+            fallback, _ = server.accept()
+            clients.append(fallback)
+            fallback.settimeout(6.0)
+            op, hs = read_frame(fallback)
+            assert op == 0 and "client_id" in hs
+            ready = json.dumps({"cmd": "DISPATCH", "evt": "READY", "data": {}}).encode("utf-8")
+            fallback.sendall(struct.pack("<II", 1, len(ready)) + ready)
+            op, payload = read_frame(fallback)
+            assert op == 1 and payload["args"]["activity"]["name"] == "Dishonored"
+            response = json.dumps({"cmd": "SET_ACTIVITY", "evt": None, "data": {}}).encode("utf-8")
+            fallback.sendall(struct.pack("<II", 1, len(response)) + response)
+
+            # Native game traffic takes over and pauses fallback presence.
+            with open(os.path.join(ctl_dir, "start"), "w") as f:
+                f.write("1")
+            native, _ = server.accept()
+            clients.append(native)
+            native.settimeout(6.0)
+            assert recv_exact(native, len(b"native-rpc-traffic")) == b"native-rpc-traffic"
+
+            op, clear = read_frame(fallback)
+            assert op == 1, f"Expected clear frame, got {clear}"
+            assert clear.get("cmd") == "SET_ACTIVITY"
+            assert clear["args"]["activity"] is None, f"Expected activity cleared, got {clear}"
+            fallback.sendall(struct.pack("<II", 1, len(response)) + response)
+
+            # When the native connection drops, fallback reconnects and broadcasts again.
+            with open(os.path.join(ctl_dir, "stop"), "w") as f:
+                f.write("1")
+            resumed, _ = server.accept()
+            clients.append(resumed)
+            resumed.settimeout(6.0)
+            op, hs = read_frame(resumed)
+            assert op == 0 and "client_id" in hs
+            resumed.sendall(struct.pack("<II", 1, len(ready)) + ready)
+            op, payload = read_frame(resumed)
+            assert op == 1 and payload["args"]["activity"]["name"] == "Dishonored"
+            resumed.sendall(struct.pack("<II", 1, len(response)) + response)
+
+            log_path = os.path.join(tmpdir, "Library", "Application Support", "notproton", "discord-rpc.log")
+            with open(log_path) as f:
+                logs = f.read()
+            assert "Native game RPC disconnected. Resuming fallback presence." in logs, logs
+            print("  ok    Native RPC handoff pauses and resumes fallback presence")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                proc.kill()
+            pid_path = os.path.join(ctl_dir, "helper.pid")
+            if os.path.exists(pid_path):
+                try:
+                    os.kill(int(open(pid_path).read().strip()), signal.SIGTERM)
+                except OSError:
+                    pass
+            for client in clients:
+                try:
+                    client.close()
+                except OSError:
+                    pass
+            server.close()
+
 def main():
     test_game("205100", "Dishonored")
     test_game("312520", "Rain World")
@@ -432,6 +585,8 @@ def main():
     test_config_conf('subtitle = "Gaming on Mac"\nartwork = header\nmode = fallback\n', expected_state="Gaming on Mac", expected_art_substr="header.jpg")
     test_config_conf('subtitle =\nmode = fallback\n', expected_state=None)
     test_config_conf('subtitle = Global Subtext\nmode = fallback\n', extra_env={"DISCORD_RPC_SUBTITLE": "Per-Game Override"}, expected_state="Per-Game Override")
+    # Test native RPC handoff pauses fallback and resumes when the native connection drops
+    test_native_rpc_handoff_resume()
     # Test disabled flags (both new and legacy)
     test_disabled({"DISCORD_RPC_DISABLE": "1"})
     test_disabled({"DISCORD_RPC_MODE": "native_only"})

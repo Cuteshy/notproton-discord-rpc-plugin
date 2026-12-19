@@ -26,6 +26,8 @@
 extern char **environ;
 static volatile sig_atomic_t g_stopping = 0;
 static volatile sig_atomic_t g_game_rpc_active = 0;
+static pthread_mutex_t g_native_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned g_native_connections = 0;
 
 struct buffer {
     unsigned char bytes[BRIDGE_BUFFER];
@@ -40,6 +42,7 @@ struct connection {
     size_t received;
     double deadline;
     bool control;
+    bool native_counted;
 };
 
 static double now(void)
@@ -63,8 +66,28 @@ static bool configure_socket(int fd)
            fcntl(fd, F_SETFL, O_NONBLOCK) == 0;
 }
 
+static void log_bridge(const char *fmt, ...);
+
+static void mark_native_active(struct connection *c)
+{
+    if (c->native_counted) return;
+    c->native_counted = true;
+    pthread_mutex_lock(&g_native_lock);
+    ++g_native_connections;
+    g_game_rpc_active = 1;
+    pthread_mutex_unlock(&g_native_lock);
+    log_bridge("Native game RPC traffic detected. Native RPC active.");
+}
+
 static void close_connection(struct connection *c)
 {
+    if (c->native_counted) {
+        c->native_counted = false;
+        pthread_mutex_lock(&g_native_lock);
+        if (g_native_connections > 0) --g_native_connections;
+        if (g_native_connections == 0) g_game_rpc_active = 0;
+        pthread_mutex_unlock(&g_native_lock);
+    }
     for (int side = 0; side < 2; ++side) {
         if (c->fd[side] >= 0) close(c->fd[side]);
     }
@@ -177,8 +200,7 @@ static bool authenticate(struct connection *c, const char *token, bool *ready)
     log_bridge("Game connection received! Connecting to host macOS Discord socket...");
     c->fd[1] = connect_discord();
     if (c->fd[1] >= 0) {
-        g_game_rpc_active = 1;
-        log_bridge("Successfully bridged game RPC to host Discord! Native RPC active.");
+        log_bridge("Successfully bridged game RPC connection to host Discord! Waiting for native RPC traffic.");
     } else {
         log_bridge("Failed to bridge game RPC: host Discord IPC socket connection failed");
     }
@@ -204,13 +226,20 @@ static bool relay(struct connection *c, short events[2])
             ssize_t n = recv(c->fd[side], in->bytes + in->end, sizeof(in->bytes) - in->end, 0);
             if (n < 0 && errno != EAGAIN && errno != EINTR) return false;
             if (!n) in->eof = true;
-            else if (n > 0) in->end += (size_t)n;
+            else if (n > 0) {
+                in->end += (size_t)n;
+                // Hand off from fallback presence only once the game actually sends RPC data.
+                if (side == 0) mark_native_active(c);
+            }
         }
         if (out->eof && out->start == out->end) {
             shutdown(c->fd[side], SHUT_WR);
             if (in->eof && in->start == in->end) return false;
         }
     }
+    // Game side closed and its remaining bytes reached Discord: end the session
+    // even if Discord has not closed its direction yet.
+    if (c->pending[0].eof && c->pending[0].start == c->pending[0].end) return false;
     return true;
 }
 
@@ -1036,20 +1065,21 @@ static void *auto_presence_thread(void *arg)
         if (w >= 0 && w <= 60) wait_seconds = w;
     }
 
-    // Grace period to see if the game connects with native RPC
+    // Grace period to see if the game starts with native RPC.
     if (!force_auto && wait_seconds > 0) {
         int steps = wait_seconds * 10;
         for (int i = 0; i < steps; ++i) {
-            if (g_stopping || g_game_rpc_active) {
+            if (g_stopping) {
                 free(info);
                 return NULL;
             }
+            if (g_game_rpc_active) break;
             struct timespec delay = {0, 100000000}; // 100ms
             nanosleep(&delay, NULL);
         }
     }
 
-    if (g_game_rpc_active || g_stopping) {
+    if (g_stopping) {
         free(info);
         return NULL;
     }
@@ -1115,8 +1145,39 @@ static void *auto_presence_thread(void *arg)
 
     time_t last_broadcast = 0;
     bool use_details_fallback = false;
+    bool native_paused = false;
 
-    while (!g_stopping && !g_game_rpc_active) {
+    while (!g_stopping) {
+        if (g_game_rpc_active) {
+            if (discord_fd >= 0) {
+                char clear_json[256];
+                snprintf(clear_json, sizeof(clear_json),
+                         "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%ld,\"activity\":null},"
+                         "\"nonce\":\"notproton-clear-%ld\"}",
+                         (long)getpid(), (long)time(NULL));
+                write_ipc_frame(discord_fd, 1, clear_json);
+                uint32_t op = 0;
+                char resp[1024];
+                read_ipc_frame(discord_fd, &op, resp, sizeof(resp));
+                close(discord_fd);
+                discord_fd = -1;
+            }
+            if (!native_paused) {
+                log_bridge("[Auto-Presence] Native game RPC active. Auto-presence paused.");
+                native_paused = true;
+            }
+            for (int i = 0; i < 10 && !g_stopping && g_game_rpc_active; ++i) {
+                struct timespec delay = {0, 100000000};
+                nanosleep(&delay, NULL);
+            }
+            if (!g_stopping && !g_game_rpc_active) {
+                last_broadcast = 0;
+                use_details_fallback = false;
+                log_bridge("[Auto-Presence] Native game RPC disconnected. Resuming fallback presence.");
+            }
+            continue;
+        }
+        native_paused = false;
         time_t current_time = time(NULL);
 
         if (discord_fd < 0) {
@@ -1316,11 +1377,7 @@ static void *auto_presence_thread(void *arg)
         char resp[1024];
         read_ipc_frame(discord_fd, &op, resp, sizeof(resp));
         close(discord_fd);
-        if (g_game_rpc_active) {
-            log_bridge("[Auto-Presence] Native game RPC initiated. Auto-presence cleared and stopped.");
-        } else {
-            log_bridge("[Auto-Presence] Game exited. Discord activity cleared.");
-        }
+        log_bridge("[Auto-Presence] Game exited. Discord activity cleared.");
     }
 
     free(info);

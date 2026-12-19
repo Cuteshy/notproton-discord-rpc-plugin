@@ -40,11 +40,11 @@ To handle games without native Discord RPC support, `discord_bridge.dylib` inclu
 
 1. At startup, the bridge extracts the game's Steam AppID from `STEAM_COMPAT_APP_ID`, `SteamAppId`, or the launcher path.
 2. It parses the corresponding Steam manifest (`appmanifest_<appid>.acf`) to obtain the canonical game title.
-3. The thread waits for a configurable grace period (default 3 seconds) for the game to write to any of the Win32 named pipes. If native named pipe traffic is detected, the fallback thread terminates immediately and named pipe forwarding takes precedence.
+3. The thread waits for a configurable grace period (default 3 seconds) for the game to write to any of the Win32 named pipes. If native named pipe traffic is detected, named pipe forwarding takes precedence and the fallback thread pauses.
 4. If the grace period expires with no pipe traffic, the bridge connects directly to Discord's UNIX socket under application ID `1508914471433928824`.
 5. It resolves the large-image artwork from Steam's CDN: 600x900 vertical box art by default, or `header`, `hero`, `logo`, or `icon` configured via `NOTPROTON_DISCORD_ART`. See Artwork Resolution below.
 6. It sends a `SET_ACTIVITY` payload with `status_display_type: 2`, the game title, elapsed start time, and image assets.
-7. If the game later initiates named pipe traffic, the bridge sends a clear-activity frame and hands control over to the game's native RPC session.
+7. If the game later initiates named pipe traffic, the bridge sends a clear-activity frame and hands control over to the game's native RPC session. Fallback presence resumes if the last native RPC connection drops.
 
 ## Artwork Resolution
 
