@@ -463,20 +463,38 @@ static const char *getenv_alias(const char *primary, const char *legacy)
     return v ? v : getenv(legacy);
 }
 
+// Steam AppIDs and Discord application IDs are decimal. Anything else is
+// ignored so it cannot break the handshake JSON or escape the cache path.
+static bool is_decimal_id(const char *s, size_t max_len)
+{
+    if (!s || !*s) return false;
+    size_t len = 0;
+    for (; s[len]; ++len) {
+        if (s[len] < '0' || s[len] > '9' || len >= max_len) return false;
+    }
+    return true;
+}
+
 static void extract_appid(const char *wine_path, char *out_appid, size_t size)
 {
     const char *custom_id = getenv_alias("DISCORD_RPC_STEAM_APPID", "NOTPROTON_DISCORD_APPID");
     if (custom_id && *custom_id) {
-        strncpy(out_appid, custom_id, size - 1);
-        out_appid[size - 1] = '\0';
-        return;
+        if (is_decimal_id(custom_id, size - 1)) {
+            strncpy(out_appid, custom_id, size - 1);
+            out_appid[size - 1] = '\0';
+            return;
+        }
+        log_bridge("Ignoring invalid AppID override: %s", custom_id);
     }
     const char *env_id = getenv("SteamAppId");
     if (!env_id || !*env_id) env_id = getenv("STEAM_COMPAT_APP_ID");
     if (env_id && *env_id) {
-        strncpy(out_appid, env_id, size - 1);
-        out_appid[size - 1] = '\0';
-        return;
+        if (is_decimal_id(env_id, size - 1)) {
+            strncpy(out_appid, env_id, size - 1);
+            out_appid[size - 1] = '\0';
+            return;
+        }
+        log_bridge("Ignoring invalid Steam AppID: %s", env_id);
     }
     if (wine_path) {
         const char *p = strstr(wine_path, "/launchers/");
@@ -1201,8 +1219,16 @@ static void *auto_presence_thread(void *arg)
             if (discord_fd >= 0) {
                 const char *client_id = DEFAULT_DISCORD_CLIENT_ID;
                 const char *env_cid = getenv("DISCORD_RPC_CLIENT_ID");
-                if (env_cid && *env_cid) client_id = env_cid;
-                else if (info->cfg.has_client_id && info->cfg.client_id[0]) client_id = info->cfg.client_id;
+                if (env_cid && *env_cid) {
+                    if (is_decimal_id(env_cid, sizeof(info->cfg.client_id) - 1)) {
+                        client_id = env_cid;
+                    } else {
+                        log_bridge("Ignoring invalid Discord client ID: %s", env_cid);
+                    }
+                } else if (info->cfg.has_client_id && info->cfg.client_id[0] &&
+                           is_decimal_id(info->cfg.client_id, sizeof(info->cfg.client_id) - 1)) {
+                    client_id = info->cfg.client_id;
+                }
 
                 char handshake[256];
                 snprintf(handshake, sizeof(handshake), "{\"v\":1,\"client_id\":\"%s\"}", client_id);

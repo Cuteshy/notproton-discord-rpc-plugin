@@ -604,6 +604,67 @@ def test_oversized_frame_keeps_stream_aligned():
                 proc.kill()
             server.close()
 
+def test_invalid_ids_fall_back():
+    def read_n(sock, size):
+        data = b""
+        while len(data) < size:
+            chunk = sock.recv(size - len(data))
+            if not chunk:
+                raise EOFError("peer closed early")
+            data += chunk
+        return data
+
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmpdir:
+        sock_path = os.path.join(tmpdir, "discord-ipc-0")
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(sock_path)
+        server.listen(1)
+        server.settimeout(6.0)
+
+        steam_apps = os.path.join(tmpdir, "Library", "Application Support", "Steam", "steamapps")
+        os.makedirs(steam_apps, exist_ok=True)
+        with open(os.path.join(steam_apps, "appmanifest_205100.acf"), "w") as f:
+            f.write('"AppState"\n{\n\t"appid"\t\t"205100"\n\t"name"\t\t"Dishonored"\n}\n')
+
+        env = dict(os.environ)
+        env["HOME"] = tmpdir
+        env["NOTPROTON_DISCORD_SOCKET_DIR"] = tmpdir
+        env["STEAM_COMPAT_APP_ID"] = "205100"
+        env["DISCORD_RPC_MODE"] = "fallback"
+        env["DISCORD_RPC_FALLBACK_DELAY"] = "0"
+        env["DISCORD_RPC_STEAM_APPID"] = "../evil"
+        env["DISCORD_RPC_CLIENT_ID"] = '123"bad'
+        env["DYLD_INSERT_LIBRARIES"] = os.path.abspath("build/discord_bridge.dylib")
+
+        fake_wine = os.path.join(tmpdir, "wine")
+        subprocess.run(["cc", "-x", "c", "-o", fake_wine, "-"], input=b"#include <unistd.h>\nint main(){ sleep(10); return 0; }\n", check=True)
+        proc = subprocess.Popen([fake_wine], env=env)
+        try:
+            client, _ = server.accept()
+            client.settimeout(6.0)
+
+            op, length = struct.unpack("<II", read_n(client, 8))
+            assert op == 0
+            handshake = json.loads(read_n(client, length).decode("utf-8"))
+            assert handshake["client_id"] == "1508914471433928824", handshake
+
+            ready = json.dumps({"cmd": "DISPATCH", "evt": "READY", "data": {}}).encode("utf-8")
+            client.sendall(struct.pack("<II", 1, len(ready)) + ready)
+
+            op, length = struct.unpack("<II", read_n(client, 8))
+            assert op == 1
+            activity = json.loads(read_n(client, length).decode("utf-8"))["args"]["activity"]
+            assert activity["name"] == "Dishonored", activity
+            assert "/205100/" in activity["assets"]["large_image"], activity
+            print("  ok    invalid AppID and client ID fall back to safe values")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                proc.kill()
+            server.close()
+
 def main():
     test_game("205100", "Dishonored")
     test_game("312520", "Rain World")
@@ -650,6 +711,8 @@ def main():
     test_native_rpc_handoff_resume()
     # Test oversized responses do not desync the frame stream
     test_oversized_frame_keeps_stream_aligned()
+    # Test invalid AppID / client ID overrides are ignored
+    test_invalid_ids_fall_back()
     # Test disabled flags (both new and legacy)
     test_disabled({"DISCORD_RPC_DISABLE": "1"})
     test_disabled({"DISCORD_RPC_MODE": "native_only"})
