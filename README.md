@@ -150,7 +150,7 @@ GPL-3.0 — see [LICENSE](LICENSE).
 
 ## Contributing
 
-Contributions are very welcome. Just make a sane PR(no 200+ line change) and I'll review it and merge if appropriate.
+Contributions are very welcome. Send a PR, I'll review it and merge if appropriate. Please test on your own machine first.
 Please report any issues you have when using it. Even positive reports are appreciated (especially on different CrossOver versions)
 
 ---
