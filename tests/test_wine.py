@@ -5,6 +5,7 @@ import contextlib
 import os
 from pathlib import Path
 import selectors
+import shutil
 import socket
 import subprocess
 import sys
@@ -17,14 +18,40 @@ host_bin = build_dir / "discord-host"
 helper_bin = build_dir / "notproton-discord.exe"
 client_bin = build_dir / "test-client.exe"
 
-default_wine = Path("/Users/raihan/Library/Application Support/notproton/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineloader")
-default_wineserver = Path("/Users/raihan/Library/Application Support/notproton/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineserver")
 
-wine = os.environ.get("DISCORD_TEST_WINE") or (str(default_wine) if default_wine.exists() else None)
-wineserver = os.environ.get("DISCORD_TEST_WINESERVER") or (str(default_wineserver) if default_wineserver.exists() else None)
+def find_wine():
+    """DISCORD_TEST_WINE, else the newest CrossOver runner, else PATH."""
+    override = os.environ.get("DISCORD_TEST_WINE")
+    if override:
+        return override
+    runners = Path.home() / "Library/Application Support/notproton/runners"
+    if runners.is_dir():
+        candidates = sorted(runners.glob("*/CrossOver/CrossOver-Hosted Application/wineloader"), reverse=True)
+        for candidate in candidates:
+            if candidate.is_file():
+                return str(candidate)
+    for name in ("wine64", "wine"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def find_wineserver(wine_path):
+    override = os.environ.get("DISCORD_TEST_WINESERVER")
+    if override:
+        return override
+    sibling = Path(wine_path).with_name("wineserver")
+    if sibling.is_file():
+        return str(sibling)
+    return shutil.which("wineserver")
+
+
+wine = find_wine()
+wineserver = find_wineserver(wine) if wine else None
 
 if not wine or not wineserver:
-    print("SKIP: Wine runtime executables not found (set DISCORD_TEST_WINE and DISCORD_TEST_WINESERVER)")
+    print("SKIP: no Wine runtime found; set DISCORD_TEST_WINE and DISCORD_TEST_WINESERVER")
     sys.exit(0)
 
 if not host_bin.exists() or not helper_bin.exists() or not client_bin.exists():
